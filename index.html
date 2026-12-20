@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Condition Report Pad — Zustandsbericht</title>
+  <meta name="description" content="Local-first condition reporting tool for exhibitions and art logistics. Offline, DE/EN, photo annotations, JSON archive, A4 PDF print.">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar no-print">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">CR</span>
+      <div>
+        <div class="brand-title">Condition Report Pad</div>
+        <div class="brand-sub" data-i18n="subtitle">Lokal im Browser · Keine Cloud · Keine Server-Speicherung</div>
+      </div>
+    </div>
+
+    <div class="toolbar">
+      <div class="seg-group" role="group" aria-label="Language">
+        <button type="button" class="seg-btn is-active" data-lang="de">DE</button>
+        <button type="button" class="seg-btn" data-lang="en">EN</button>
+      </div>
+
+      <button type="button" class="btn" id="btn-demo" data-i18n="btn_demo">Demo</button>
+      <button type="button" class="btn" id="btn-new" data-i18n="btn_new">Neu</button>
+      <label class="btn" for="input-import-json" data-i18n="btn_import">JSON laden</label>
+      <input type="file" id="input-import-json" accept="application/json,.json" hidden>
+      <button type="button" class="btn" id="btn-export-json" data-i18n="btn_export">JSON sichern</button>
+      <button type="button" class="btn btn-primary" id="btn-print" data-i18n="btn_print">A4-PDF drucken</button>
+    </div>
+  </header>
+
+  <div class="status-strip no-print">
+    <div class="status-left">
+      <span class="status-dot" aria-hidden="true"></span>
+      <span id="autosave-status" data-i18n="status_local_ready">Lokal gespeichert (Browser-Speicher)</span>
+    </div>
+    <div class="status-right mono">
+      <span id="digest-display">SHA-256: —</span>
+    </div>
+  </div>
+
+  <main class="sheet" id="report-sheet">
+    <!-- Print-only formal masthead -->
+    <div class="print-header print-only">
+      <div>
+        <div class="print-kicker" data-i18n="print_kicker">ZUSTANDSBERICHT / CONDITION REPORT</div>
+        <div class="print-title" id="print-doc-title">—</div>
+      </div>
+      <div class="print-meta mono">
+        <div id="print-mode-badge">—</div>
+        <div id="print-date-line">—</div>
+        <div id="print-digest-line">—</div>
+      </div>
+    </div>
+
+    <!-- Mode bar: Incoming vs Outgoing -->
+    <section class="mode-bar">
+      <div class="mode-left">
+        <span class="field-label" data-i18n="mode_label">Prüfphase</span>
+        <div class="seg-group no-print" role="group" aria-label="Inspection Phase">
+          <button type="button" class="seg-btn is-active" data-phase="incoming" data-i18n="phase_incoming">Eingang (Auspacken)</button>
+          <button type="button" class="seg-btn" data-phase="outgoing" data-i18n="phase_outgoing">Ausgang (Rückgabe)</button>
+        </div>
+        <span class="print-only strong-inline" id="print-phase-text"></span>
+      </div>
+
+      <div class="mode-right">
+        <div class="summary-pill">
+          <span data-i18n="sum_total">Befunde</span>
+          <strong class="mono" id="count-total">0</strong>
+        </div>
+        <div class="summary-pill pill-warn" id="pill-new-wrap" hidden>
+          <span data-i18n="sum_new_outgoing">Neu bei Ausgang</span>
+          <strong class="mono" id="count-new">0</strong>
+        </div>
+      </div>
+    </section>
+
+    <div class="workspace-grid">
+      <!-- LEFT COLUMN: Photo annotation board + findings ledger -->
+      <section class="panel panel-photo">
+        <div class="panel-head">
+          <div>
+            <h2 data-i18n="sec_photo">1. Werkfoto &amp; Befund-Marker</h2>
+            <p class="hint no-print" data-i18n="photo_hint">Ins Bild tippen, um Marker zu setzen. Marker lassen sich verschieben.</p>
+          </div>
+          <div class="photo-actions no-print">
+            <label class="btn btn-sm" for="input-photo" data-i18n="btn_upload_photo">Foto laden / Kamera</label>
+            <input type="file" id="input-photo" accept="image/*" capture="environment" hidden>
+            <button type="button" class="btn btn-sm" id="btn-clear-pins" data-i18n="btn_clear_pins">Marker leeren</button>
+          </div>
+        </div>
+
+        <div class="category-bar no-print" id="category-bar" role="group" aria-label="Marker Category">
+          <span class="cat-prefix" data-i18n="active_cat">Aktiver Typ:</span>
+          <button type="button" class="cat-chip is-active" data-cat="abrasion"><span class="dot dot-abrasion"></span><span data-i18n="cat_abrasion">Abrieb / Kratzer</span></button>
+          <button type="button" class="cat-chip" data-cat="structural"><span class="dot dot-structural"></span><span data-i18n="cat_structural">Riss / Bruch</span></button>
+          <button type="button" class="cat-chip" data-cat="surface"><span class="dot dot-surface"></span><span data-i18n="cat_surface">Verschmutzung</span></button>
+          <button type="button" class="cat-chip" data-cat="mounting"><span class="dot dot-mounting"></span><span data-i18n="cat_mounting">Montage / Locker</span></button>
+          <button type="button" class="cat-chip" data-cat="media"><span class="dot dot-media"></span><span data-i18n="cat_media">Technik / Hinweis</span></button>
+        </div>
+
+        <div class="photo-stage" id="photo-stage" tabindex="0" aria-label="Artwork photo annotation canvas">
+          <div class="photo-frame" id="photo-frame">
+            <img id="artwork-img" alt="Artwork documentation photo" draggable="false">
+            <div class="pin-layer" id="pin-layer"></div>
+          </div>
+          <div class="photo-empty" id="photo-empty" hidden>
+            <p data-i18n="photo_empty_title">Kein Werkfoto geladen</p>
+            <label class="btn" for="input-photo" data-i18n="btn_upload_photo">Foto laden / Kamera</label>
+          </div>
+        </div>
+
+        <!-- Structured Findings List -->
+        <div class="findings-section">
+          <div class="findings-head">
+            <h3 data-i18n="sec_findings">Dokumentierte Befunde</h3>
+            <span class="hint mono" id="findings-hint" data-i18n="findings_coords_note">Koordinaten relativ (%), druckstabil</span>
+          </div>
+          <div id="findings-list" class="findings-list"></div>
+          <div id="findings-empty" class="empty-note" data-i18n="findings_empty" hidden>
+            Keine Auffälligkeiten markiert. Ins Werkfoto tippen, um einen Befund zu dokumentieren.
+          </div>
+        </div>
+      </section>
+
+      <!-- RIGHT COLUMN: Object metadata, crate & climate checklist, signatures -->
+      <aside class="panel panel-meta">
+        <section class="meta-block">
+          <h2 data-i18n="sec_object">2. Werk- &amp; Leihdaten</h2>
+          <div class="form-grid">
+            <label class="field">
+              <span class="field-label" data-i18n="lbl_work_id">Werk-ID / Inventar-Nr.</span>
+              <input type="text" class="input mono" data-field="workId" placeholder="BB14-042">
+            </label>
+            <label class="field">
+              <span class="field-label" data-i18n="lbl_crate_id">Kisten-Nr. / Verpackung</span>
+              <input type="text" class="input mono" data-field="crateId" placeholder="K-14-08B">
+            </label>
+            <label class="field field-full">
+              <span class="field-label" data-i18n="lbl_artist">Künstler*in</span>
+              <input type="text" class="input" data-field="artist">
+            </label>
+            <label class="field field-full">
+              <span class="field-label" data-i18n="lbl_title">Werktitel &amp; Jahr</span>
+              <input type="text" class="input" data-field="title">
+            </label>
+            <label class="field field-full">
+              <span class="field-label" data-i18n="lbl_medium">Material / Technik &amp; Maße</span>
+              <input type="text" class="input" data-field="medium">
+            </label>
+            <label class="field">
+              <span class="field-label" data-i18n="lbl_lender">Leihgeber*in</span>
+              <input type="text" class="input" data-field="lender">
+            </label>
+            <label class="field">
+              <span class="field-label" data-i18n="lbl_venue">Spielort / Raum</span>
+              <input type="text" class="input" data-field="venue">
+            </label>
+            <label class="field">
+              <span class="field-label" data-i18n="lbl_date_in">Datum Eingang</span>
+              <input type="date" class="input mono" data-field="dateIn">
+            </label>
+            <label class="field">
+              <span class="field-label" data-i18n="lbl_date_out">Datum Ausgang</span>
+              <input type="date" class="input mono" data-field="dateOut">
+            </label>
+          </div>
+        </section>
+
+        <section class="meta-block">
+          <h2 data-i18n="sec_checklist">3. Verpackung, Klima &amp; Prüfung</h2>
+          <div class="checklist" id="checklist">
+            <label class="check-row"><input type="checkbox" data-check="crateIntact"><span data-i18n="chk_crate">Transportkiste außen unbeschädigt &amp; trocken</span></label>
+            <label class="check-row"><input type="checkbox" data-check="acclimatized"><span data-i18n="chk_acclim">Akklimatisierung (24h) eingehalten / nicht erforderlich</span></label>
+            <label class="check-row"><input type="checkbox" data-check="partsComplete"><span data-i18n="chk_parts">Alle Einzelteile, Zubehör &amp; Befestigungen vollständig</span></label>
+            <label class="check-row"><input type="checkbox" data-check="mediaTested"><span data-i18n="chk_media">Medientechnik / Elektrik geprüft (oder nicht zutreffend)</span></label>
+            <label class="check-row"><input type="checkbox" data-check="handlingGloves"><span data-i18n="chk_gloves">Handling-Auflagen (Handschuhe / Spezialwerkzeug) beachtet</span></label>
+          </div>
+
+          <label class="field field-full mt-sm">
+            <span class="field-label" data-i18n="lbl_notes">Allgemeine Hinweise / Verpackung / Klima</span>
+            <textarea class="input textarea" rows="3" data-field="notes"></textarea>
+          </label>
+        </section>
+
+        <section class="meta-block">
+          <h2 data-i18n="sec_signatures">4. Quittierung &amp; Unterschriften</h2>
+          <div class="sig-grid">
+            <div class="sig-box">
+              <div class="sig-head">
+                <span class="field-label" data-i18n="sig_registrar">Registrar / Ausstellung</span>
+                <button type="button" class="link-btn no-print" data-clear-sig="registrar" data-i18n="btn_clear">Leeren</button>
+              </div>
+              <input type="text" class="input input-sm" data-field="signerRegistrar" placeholder="Name">
+              <canvas class="sig-canvas" id="sig-registrar" width="360" height="110" aria-label="Registrar signature"></canvas>
+            </div>
+
+            <div class="sig-box">
+              <div class="sig-head">
+                <span class="field-label" data-i18n="sig_handler">Art Handling / Kurier</span>
+                <button type="button" class="link-btn no-print" data-clear-sig="handler" data-i18n="btn_clear">Leeren</button>
+              </div>
+              <input type="text" class="input input-sm" data-field="signerHandler" placeholder="Name / Spedition">
+              <canvas class="sig-canvas" id="sig-handler" width="360" height="110" aria-label="Art Handler signature"></canvas>
+            </div>
+          </div>
+        </section>
+      </aside>
+    </div>
+
+    <footer class="sheet-footer">
+      <span data-i18n="footer_privacy">100 % lokale Verarbeitung — kein Upload, keine Cookies, archivfähiger JSON- &amp; PDF-Export.</span>
+      <span class="mono" id="footer-version">Condition Report Pad · crp.v1</span>
+    </footer>
+  </main>
+
+  <div class="toast no-print" id="toast" role="status" aria-live="polite" hidden></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
