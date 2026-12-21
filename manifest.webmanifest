@@ -1,0 +1,10 @@
+{
+  "name": "Condition Report Pad",
+  "short_name": "Condition Pad",
+  "description": "Local-first museum & exhibition condition report tool (DE/EN, offline PWA, A4 PDF, SHA-256 JSON).",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#f4f2ec",
+  "theme_color": "#161614",
+  "icons": []
+}

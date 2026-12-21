@@ -3,8 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#161614">
   <title>Condition Report Pad — Zustandsbericht</title>
-  <meta name="description" content="Local-first condition reporting tool for exhibitions and art logistics. Offline, DE/EN, photo annotations, JSON archive, A4 PDF print.">
+  <meta name="description" content="Local-first condition reporting tool for exhibitions and art logistics. Offline PWA, DE/EN, multi-view photo annotations, SHA-256 JSON archive, A4 PDF print.">
+  <link rel="manifest" href="manifest.webmanifest">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -13,7 +15,7 @@
       <span class="brand-mark" aria-hidden="true">CR</span>
       <div>
         <div class="brand-title">Condition Report Pad</div>
-        <div class="brand-sub" data-i18n="subtitle">Lokal im Browser · Keine Cloud · Keine Server-Speicherung</div>
+        <div class="brand-sub" data-i18n="subtitle">Lokal im Browser · Offline-fähig · Keine Cloud</div>
       </div>
     </div>
 
@@ -34,8 +36,9 @@
 
   <div class="status-strip no-print">
     <div class="status-left">
-      <span class="status-dot" aria-hidden="true"></span>
-      <span id="autosave-status" data-i18n="status_local_ready">Lokal gespeichert (Browser-Speicher)</span>
+      <span class="status-dot" id="status-dot" aria-hidden="true"></span>
+      <span id="autosave-status" data-i18n="status_local_ready">Lokal gespeichert (IndexedDB)</span>
+      <span class="integrity-pill" id="integrity-pill" hidden></span>
     </div>
     <div class="status-right mono">
       <span id="digest-display">SHA-256: —</span>
@@ -56,7 +59,7 @@
       </div>
     </div>
 
-    <!-- Mode bar: Incoming vs Outgoing -->
+    <!-- Mode & overall condition bar -->
     <section class="mode-bar">
       <div class="mode-left">
         <span class="field-label" data-i18n="mode_label">Prüfphase</span>
@@ -65,12 +68,26 @@
           <button type="button" class="seg-btn" data-phase="outgoing" data-i18n="phase_outgoing">Ausgang (Rückgabe)</button>
         </div>
         <span class="print-only strong-inline" id="print-phase-text"></span>
+
+        <span class="divider-v no-print" aria-hidden="true"></span>
+
+        <span class="field-label" data-i18n="overall_label">Gesamtzustand</span>
+        <div class="seg-group no-print" role="group" aria-label="Overall Condition">
+          <button type="button" class="seg-btn is-active" data-overall="stable" data-i18n="ov_stable">Stabil</button>
+          <button type="button" class="seg-btn" data-overall="caution" data-i18n="ov_caution">Mit Auflage</button>
+          <button type="button" class="seg-btn" data-overall="conservator" data-i18n="ov_conservator">Restaurator*in</button>
+        </div>
+        <span class="print-only strong-inline" id="print-overall-text"></span>
       </div>
 
       <div class="mode-right">
         <div class="summary-pill">
           <span data-i18n="sum_total">Befunde</span>
           <strong class="mono" id="count-total">0</strong>
+        </div>
+        <div class="summary-pill pill-warn" id="pill-issues-wrap" hidden>
+          <span data-i18n="sum_check_issues">Check auffällig</span>
+          <strong class="mono" id="count-issues">0</strong>
         </div>
         <div class="summary-pill pill-warn" id="pill-new-wrap" hidden>
           <span data-i18n="sum_new_outgoing">Neu bei Ausgang</span>
@@ -80,45 +97,71 @@
     </section>
 
     <div class="workspace-grid">
-      <!-- LEFT COLUMN: Photo annotation board + findings ledger -->
+      <!-- LEFT COLUMN: Multi-view photo annotation board + findings ledger -->
       <section class="panel panel-photo">
         <div class="panel-head">
           <div>
-            <h2 data-i18n="sec_photo">1. Werkfoto &amp; Befund-Marker</h2>
-            <p class="hint no-print" data-i18n="photo_hint">Ins Bild tippen, um Marker zu setzen. Marker lassen sich verschieben.</p>
+            <h2 data-i18n="sec_photo">1. Werkfotos &amp; Befund-Marker</h2>
+            <p class="hint no-print" data-i18n="photo_hint">Ins Bild tippen, um Marker zu setzen. Marker lassen sich präzise verschieben.</p>
           </div>
           <div class="photo-actions no-print">
             <label class="btn btn-sm" for="input-photo" data-i18n="btn_upload_photo">Foto laden / Kamera</label>
             <input type="file" id="input-photo" accept="image/*" capture="environment" hidden>
+            <button type="button" class="btn btn-sm" id="btn-undo-pin" data-i18n="btn_undo_pin" disabled>Rückgängig</button>
             <button type="button" class="btn btn-sm" id="btn-clear-pins" data-i18n="btn_clear_pins">Marker leeren</button>
           </div>
         </div>
 
-        <div class="category-bar no-print" id="category-bar" role="group" aria-label="Marker Category">
-          <span class="cat-prefix" data-i18n="active_cat">Aktiver Typ:</span>
-          <button type="button" class="cat-chip is-active" data-cat="abrasion"><span class="dot dot-abrasion"></span><span data-i18n="cat_abrasion">Abrieb / Kratzer</span></button>
-          <button type="button" class="cat-chip" data-cat="structural"><span class="dot dot-structural"></span><span data-i18n="cat_structural">Riss / Bruch</span></button>
-          <button type="button" class="cat-chip" data-cat="surface"><span class="dot dot-surface"></span><span data-i18n="cat_surface">Verschmutzung</span></button>
-          <button type="button" class="cat-chip" data-cat="mounting"><span class="dot dot-mounting"></span><span data-i18n="cat_mounting">Montage / Locker</span></button>
-          <button type="button" class="cat-chip" data-cat="media"><span class="dot dot-media"></span><span data-i18n="cat_media">Technik / Hinweis</span></button>
+        <!-- Multi-view selector (Front / Back / Detail / Crate) -->
+        <div class="view-tabs no-print" id="view-tabs" role="tablist" aria-label="Artwork Views">
+          <button type="button" class="view-tab is-active" role="tab" data-view="front">
+            <span data-i18n="view_front">Vorderseite</span>
+            <span class="view-count mono" data-view-badge="front">0</span>
+          </button>
+          <button type="button" class="view-tab" role="tab" data-view="back">
+            <span data-i18n="view_back">Rückseite</span>
+            <span class="view-count mono" data-view-badge="back">0</span>
+          </button>
+          <button type="button" class="view-tab" role="tab" data-view="detail">
+            <span data-i18n="view_detail">Detail</span>
+            <span class="view-count mono" data-view-badge="detail">0</span>
+          </button>
+          <button type="button" class="view-tab" role="tab" data-view="crate">
+            <span data-i18n="view_crate">Kiste / Verpackung</span>
+            <span class="view-count mono" data-view-badge="crate">0</span>
+          </button>
         </div>
 
-        <div class="photo-stage" id="photo-stage" tabindex="0" aria-label="Artwork photo annotation canvas">
+        <div class="category-bar no-print" id="category-bar" role="group" aria-label="Marker Category">
+          <span class="cat-prefix" data-i18n="active_cat">Befund-Typ:</span>
+          <button type="button" class="cat-chip is-active" data-cat="abrasion"><span class="dot dot-abrasion"></span><span class="mono">A</span> <span data-i18n="cat_abrasion">Abrieb / Kratzer</span></button>
+          <button type="button" class="cat-chip" data-cat="structural"><span class="dot dot-structural"></span><span class="mono">R</span> <span data-i18n="cat_structural">Riss / Bruch / Fehlstelle</span></button>
+          <button type="button" class="cat-chip" data-cat="deformation"><span class="dot dot-deformation"></span><span class="mono">V</span> <span data-i18n="cat_deformation">Verformung / Delle</span></button>
+          <button type="button" class="cat-chip" data-cat="surface"><span class="dot dot-surface"></span><span class="mono">O</span> <span data-i18n="cat_surface">Fleck / Korrosion</span></button>
+          <button type="button" class="cat-chip" data-cat="mounting"><span class="dot dot-mounting"></span><span class="mono">M</span> <span data-i18n="cat_mounting">Rahmen / Montage</span></button>
+          <button type="button" class="cat-chip" data-cat="media"><span class="dot dot-media"></span><span class="mono">H</span> <span data-i18n="cat_media">Technik / Hinweis</span></button>
+        </div>
+
+        <!-- Interactive screen photo stage -->
+        <div class="photo-stage no-print" id="photo-stage" tabindex="0" aria-label="Artwork photo annotation canvas">
           <div class="photo-frame" id="photo-frame">
             <img id="artwork-img" alt="Artwork documentation photo" draggable="false">
             <div class="pin-layer" id="pin-layer"></div>
           </div>
           <div class="photo-empty" id="photo-empty" hidden>
-            <p data-i18n="photo_empty_title">Kein Werkfoto geladen</p>
+            <p data-i18n="photo_empty_title">Kein Foto für diese Ansicht geladen</p>
             <label class="btn" for="input-photo" data-i18n="btn_upload_photo">Foto laden / Kamera</label>
           </div>
         </div>
+
+        <!-- Print-only multi-view photo gallery (renders ALL populated views cleanly with pins!) -->
+        <div class="print-photos print-only" id="print-photos"></div>
 
         <!-- Structured Findings List -->
         <div class="findings-section">
           <div class="findings-head">
             <h3 data-i18n="sec_findings">Dokumentierte Befunde</h3>
-            <span class="hint mono" id="findings-hint" data-i18n="findings_coords_note">Koordinaten relativ (%), druckstabil</span>
+            <span class="hint mono" id="findings-hint" data-i18n="findings_coords_note">Koordinaten relativ (%), druck- &amp; s/w-stabil</span>
           </div>
           <div id="findings-list" class="findings-list"></div>
           <div id="findings-empty" class="empty-note" data-i18n="findings_empty" hidden>
@@ -127,7 +170,7 @@
         </div>
       </section>
 
-      <!-- RIGHT COLUMN: Object metadata, crate & climate checklist, signatures -->
+      <!-- RIGHT COLUMN: Object metadata, unambiguous tri-state checklist, climate, signatures -->
       <aside class="panel panel-meta">
         <section class="meta-block">
           <h2 data-i18n="sec_object">2. Werk- &amp; Leihdaten</h2>
@@ -168,18 +211,28 @@
               <span class="field-label" data-i18n="lbl_date_out">Datum Ausgang</span>
               <input type="date" class="input mono" data-field="dateOut">
             </label>
+            <label class="field">
+              <span class="field-label" data-i18n="lbl_temp">Raumtemperatur (°C)</span>
+              <input type="text" inputmode="decimal" class="input mono" data-field="climateTemp" placeholder="20.0">
+            </label>
+            <label class="field">
+              <span class="field-label" data-i18n="lbl_rh">Rel. Luftfeuchte (% rF)</span>
+              <input type="text" inputmode="decimal" class="input mono" data-field="climateRh" placeholder="48">
+            </label>
           </div>
         </section>
 
         <section class="meta-block">
-          <h2 data-i18n="sec_checklist">3. Verpackung, Klima &amp; Prüfung</h2>
-          <div class="checklist" id="checklist">
-            <label class="check-row"><input type="checkbox" data-check="crateIntact"><span data-i18n="chk_crate">Transportkiste außen unbeschädigt &amp; trocken</span></label>
-            <label class="check-row"><input type="checkbox" data-check="acclimatized"><span data-i18n="chk_acclim">Akklimatisierung (24h) eingehalten / nicht erforderlich</span></label>
-            <label class="check-row"><input type="checkbox" data-check="partsComplete"><span data-i18n="chk_parts">Alle Einzelteile, Zubehör &amp; Befestigungen vollständig</span></label>
-            <label class="check-row"><input type="checkbox" data-check="mediaTested"><span data-i18n="chk_media">Medientechnik / Elektrik geprüft (oder nicht zutreffend)</span></label>
-            <label class="check-row"><input type="checkbox" data-check="handlingGloves"><span data-i18n="chk_gloves">Handling-Auflagen (Handschuhe / Spezialwerkzeug) beachtet</span></label>
+          <div class="block-head">
+            <h2 data-i18n="sec_checklist">3. Prüfung (OK · Auffällig · n. z.)</h2>
+            <span class="hint no-print" data-i18n="tristate_hint">Eindeutiger Status pro Punkt</span>
           </div>
+          <div class="tristate-list" id="tristate-list"></div>
+
+          <form class="add-check-row no-print" id="form-add-check">
+            <input type="text" class="input input-sm" id="input-new-check" data-i18n-placeholder="ph_add_check" placeholder="Sonder-Prüfpunkt ergänzen (z. B. Neonglas, Sockel)…">
+            <button type="submit" class="btn btn-sm" data-i18n="btn_add_check">+ Punkt</button>
+          </form>
 
           <label class="field field-full mt-sm">
             <span class="field-label" data-i18n="lbl_notes">Allgemeine Hinweise / Verpackung / Klima</span>
@@ -196,7 +249,10 @@
                 <button type="button" class="link-btn no-print" data-clear-sig="registrar" data-i18n="btn_clear">Leeren</button>
               </div>
               <input type="text" class="input input-sm" data-field="signerRegistrar" placeholder="Name">
-              <canvas class="sig-canvas" id="sig-registrar" width="360" height="110" aria-label="Registrar signature"></canvas>
+              <canvas class="sig-canvas no-print" id="sig-registrar" aria-label="Registrar signature"></canvas>
+              <div class="sig-print-box print-only">
+                <img class="sig-print-img" id="sig-print-registrar" alt="">
+              </div>
             </div>
 
             <div class="sig-box">
@@ -205,7 +261,10 @@
                 <button type="button" class="link-btn no-print" data-clear-sig="handler" data-i18n="btn_clear">Leeren</button>
               </div>
               <input type="text" class="input input-sm" data-field="signerHandler" placeholder="Name / Spedition">
-              <canvas class="sig-canvas" id="sig-handler" width="360" height="110" aria-label="Art Handler signature"></canvas>
+              <canvas class="sig-canvas no-print" id="sig-handler" aria-label="Art Handler signature"></canvas>
+              <div class="sig-print-box print-only">
+                <img class="sig-print-img" id="sig-print-handler" alt="">
+              </div>
             </div>
           </div>
         </section>
@@ -214,7 +273,7 @@
 
     <footer class="sheet-footer">
       <span data-i18n="footer_privacy">100 % lokale Verarbeitung — kein Upload, keine Cookies, archivfähiger JSON- &amp; PDF-Export.</span>
-      <span class="mono" id="footer-version">Condition Report Pad · crp.v1</span>
+      <span class="mono" id="footer-version">Condition Report Pad · crp.v2</span>
     </footer>
   </main>
 

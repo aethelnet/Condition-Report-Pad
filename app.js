@@ -1,39 +1,76 @@
 (() => {
   "use strict";
 
-  const STORAGE_KEY = "crp.state.v1";
-  const SCHEMA_VERSION = "crp.v1";
+  const STORAGE_KEY = "crp.state.v2";
+  const LEGACY_STORAGE_KEY = "crp.state.v1";
+  const IDB_NAME = "crp_offline_store";
+  const IDB_STORE = "reports";
+  const IDB_RECORD_KEY = "current";
+  const SCHEMA_VERSION = "crp.v2";
+
+  const VIEWS = ["front", "back", "detail", "crate"];
+  const CATEGORIES = ["abrasion", "structural", "deformation", "surface", "mounting", "media"];
+  const CAT_CODE = {
+    abrasion: "A",
+    structural: "R",
+    deformation: "V",
+    surface: "O",
+    mounting: "M",
+    media: "H"
+  };
+
+  const STANDARD_CHECK_IDS = [
+    "crateOuter",
+    "innerPacking",
+    "customsSeal",
+    "acclimatized",
+    "partsComplete",
+    "mediaTested"
+  ];
 
   const I18N = {
     de: {
-      subtitle: "Lokal im Browser · Keine Cloud · Keine Server-Speicherung",
+      subtitle: "Lokal im Browser · Offline-fähig · Keine Cloud",
       btn_demo: "Demo",
       btn_new: "Neu",
       btn_import: "JSON laden",
       btn_export: "JSON sichern",
       btn_print: "A4-PDF drucken",
-      status_local_ready: "Lokal gespeichert (Browser-Speicher)",
+      status_local_ready: "Lokal gespeichert (IndexedDB)",
       status_saved_at: "Lokal gespeichert um",
-      status_storage_warn: "Browser-Speicher voll — bitte JSON sichern",
+      status_storage_warn: "Lokaler Speicher eingeschränkt — bitte JSON sichern",
+      integrity_verified: "SHA-256 VERIFIZIERT",
+      integrity_modified: "GEÄNDERT SEIT EXPORT",
       print_kicker: "ZUSTANDSBERICHT / CONDITION REPORT",
       mode_label: "Prüfphase",
       phase_incoming: "Eingang (Auspacken)",
       phase_outgoing: "Ausgang (Rückgabe)",
+      overall_label: "Gesamtzustand",
+      ov_stable: "Stabil",
+      ov_caution: "Mit Auflage",
+      ov_conservator: "Restaurator*in",
       sum_total: "Befunde",
+      sum_check_issues: "Check auffällig",
       sum_new_outgoing: "Neu bei Ausgang",
-      sec_photo: "1. Werkfoto & Befund-Marker",
-      photo_hint: "Ins Bild tippen, um Marker zu setzen. Marker lassen sich verschieben.",
+      sec_photo: "1. Werkfotos & Befund-Marker",
+      photo_hint: "Ins Bild tippen, um Marker zu setzen. Marker lassen sich präzise verschieben.",
       btn_upload_photo: "Foto laden / Kamera",
+      btn_undo_pin: "Rückgängig",
       btn_clear_pins: "Marker leeren",
-      active_cat: "Aktiver Typ:",
+      view_front: "Vorderseite",
+      view_back: "Rückseite",
+      view_detail: "Detail",
+      view_crate: "Kiste / Verpackung",
+      active_cat: "Befund-Typ:",
       cat_abrasion: "Abrieb / Kratzer",
-      cat_structural: "Riss / Bruch",
-      cat_surface: "Verschmutzung",
-      cat_mounting: "Montage / Locker",
+      cat_structural: "Riss / Bruch / Fehlstelle",
+      cat_deformation: "Verformung / Delle",
+      cat_surface: "Fleck / Korrosion",
+      cat_mounting: "Rahmen / Montage",
       cat_media: "Technik / Hinweis",
-      photo_empty_title: "Kein Werkfoto geladen",
+      photo_empty_title: "Kein Foto für diese Ansicht geladen",
       sec_findings: "Dokumentierte Befunde",
-      findings_coords_note: "Koordinaten relativ (%), druckstabil",
+      findings_coords_note: "Koordinaten relativ (%), druck- & s/w-stabil",
       findings_empty: "Keine Auffälligkeiten markiert. Ins Werkfoto tippen, um einen Befund zu dokumentieren.",
       sec_object: "2. Werk- & Leihdaten",
       lbl_work_id: "Werk-ID / Inventar-Nr.",
@@ -45,12 +82,24 @@
       lbl_venue: "Spielort / Raum",
       lbl_date_in: "Datum Eingang",
       lbl_date_out: "Datum Ausgang",
-      sec_checklist: "3. Verpackung, Klima & Prüfung",
-      chk_crate: "Transportkiste außen unbeschädigt & trocken",
-      chk_acclim: "Akklimatisierung (24h) eingehalten / nicht erforderlich",
-      chk_parts: "Alle Einzelteile, Zubehör & Befestigungen vollständig",
-      chk_media: "Medientechnik / Elektrik geprüft (oder nicht zutreffend)",
-      chk_gloves: "Handling-Auflagen (Handschuhe / Spezialwerkzeug) beachtet",
+      lbl_temp: "Raumtemperatur (°C)",
+      lbl_rh: "Rel. Luftfeuchte (% rF)",
+      sec_checklist: "3. Prüfung (OK · Auffällig · n. z.)",
+      tristate_hint: "Eindeutiger Status pro Punkt",
+      chk_crateOuter: "Außenkiste / Transportverpackung unbeschädigt & trocken",
+      chk_innerPacking: "Innenpolsterung / Kistenmaterial intakt & wiederverwendbar",
+      chk_customsSeal: "Zollplombe / Carnet-ATA-Siegel unversehrt",
+      chk_acclimatized: "Akklimatisierung (24h) eingehalten",
+      chk_partsComplete: "Einzelteile, Rahmen, Zubehör & Befestigungen vollständig",
+      chk_mediaTested: "Medientechnik / Elektrik geprüft",
+      tri_ok: "OK",
+      tri_issue: "!",
+      tri_na: "n. z.",
+      tri_print_ok: "OK",
+      tri_print_issue: "AUFFÄLLIG",
+      tri_print_na: "n. z.",
+      ph_add_check: "Sonder-Prüfpunkt ergänzen (z. B. Neonglas, Sockel)…",
+      btn_add_check: "+ Punkt",
       lbl_notes: "Allgemeine Hinweise / Verpackung / Klima",
       sec_signatures: "4. Quittierung & Unterschriften",
       sig_registrar: "Registrar / Ausstellung",
@@ -61,44 +110,59 @@
       tag_outgoing_new: "Neu bei Ausgang",
       note_placeholder: "Befund beschreiben (z. B. Kantenabrieb 4 mm unten links)…",
       confirm_new: "Aktuelles Protokoll verwerfen und ein leeres Formular öffnen?",
-      confirm_clear_pins: "Alle Marker auf dem Werkfoto entfernen?",
+      confirm_clear_pins: "Alle Marker in der aktuellen Ansicht entfernen?",
       toast_demo_loaded: "Demo-Akte geladen",
       toast_new_created: "Leeres Protokoll angelegt",
-      toast_json_exported: "JSON-Archiv gespeichert",
+      toast_json_exported: "JSON-Archiv mit SHA-256 gespeichert",
       toast_json_imported: "Protokoll aus JSON geladen",
+      toast_json_tampered: "Protokoll geladen — Hinweis: Inhalt weicht von Export-Prüfsumme ab",
       toast_json_invalid: "Ungültige JSON-Protokolldatei",
-      toast_photo_loaded: "Werkfoto lokal eingebettet"
+      toast_photo_loaded: "Foto lokal komprimiert & eingebettet",
+      toast_untrusted_img: "Unsicheres Bildformat beim Import blockiert"
     },
     en: {
-      subtitle: "Local in browser · Zero cloud · Zero server storage",
+      subtitle: "Local in browser · Offline PWA · Zero cloud",
       btn_demo: "Demo",
       btn_new: "New",
       btn_import: "Load JSON",
       btn_export: "Save JSON",
       btn_print: "Print A4 PDF",
-      status_local_ready: "Saved locally (browser storage)",
+      status_local_ready: "Saved locally (IndexedDB)",
       status_saved_at: "Saved locally at",
-      status_storage_warn: "Browser storage full — please export JSON",
+      status_storage_warn: "Local storage constrained — please export JSON",
+      integrity_verified: "SHA-256 VERIFIED",
+      integrity_modified: "MODIFIED SINCE EXPORT",
       print_kicker: "CONDITION REPORT / ZUSTANDSBERICHT",
       mode_label: "Inspection Phase",
       phase_incoming: "Incoming (Unpacking)",
       phase_outgoing: "Outgoing (Return)",
+      overall_label: "Overall Condition",
+      ov_stable: "Stable",
+      ov_caution: "With Caution",
+      ov_conservator: "Conservator Review",
       sum_total: "Findings",
+      sum_check_issues: "Check Issues",
       sum_new_outgoing: "New at Outgoing",
-      sec_photo: "1. Artwork Photo & Condition Markers",
-      photo_hint: "Click or tap image to place a marker. Drag markers to adjust position.",
+      sec_photo: "1. Artwork Photos & Condition Markers",
+      photo_hint: "Click or tap image to place a marker. Drag markers to fine-tune position.",
       btn_upload_photo: "Load Photo / Camera",
+      btn_undo_pin: "Undo",
       btn_clear_pins: "Clear Markers",
-      active_cat: "Active Type:",
+      view_front: "Front",
+      view_back: "Verso / Back",
+      view_detail: "Detail",
+      view_crate: "Crate / Packing",
+      active_cat: "Finding Type:",
       cat_abrasion: "Abrasion / Scratch",
-      cat_structural: "Crack / Break",
-      cat_surface: "Soiling / Stain",
-      cat_mounting: "Mounting / Loose",
+      cat_structural: "Crack / Break / Loss",
+      cat_deformation: "Deformation / Dent",
+      cat_surface: "Stain / Corrosion",
+      cat_mounting: "Frame / Mounting",
       cat_media: "Media / Note",
-      photo_empty_title: "No artwork photo loaded",
+      photo_empty_title: "No photo loaded for this view",
       sec_findings: "Documented Findings",
-      findings_coords_note: "Relative coordinates (%), print-stable",
-      findings_empty: "No findings marked yet. Click or tap the artwork photo to add a condition note.",
+      findings_coords_note: "Relative coordinates (%), print & B/W safe",
+      findings_empty: "No findings marked yet. Click or tap the artwork photo to document a finding.",
       sec_object: "2. Artwork & Loan Metadata",
       lbl_work_id: "Work ID / Inventory No.",
       lbl_crate_id: "Crate ID / Packaging",
@@ -109,12 +173,24 @@
       lbl_venue: "Venue / Gallery",
       lbl_date_in: "Date Incoming",
       lbl_date_out: "Date Outgoing",
-      sec_checklist: "3. Crate, Climate & Handling Check",
-      chk_crate: "Outer crate undamaged, dry & seals intact",
-      chk_acclim: "24h acclimatization observed / not required",
-      chk_parts: "All components, hardware & accessories complete",
-      chk_media: "Media / electrical components tested (or N/A)",
-      chk_gloves: "Handling protocol (gloves / special gear) followed",
+      lbl_temp: "Room Temp (°C)",
+      lbl_rh: "Relative Humidity (% RH)",
+      sec_checklist: "3. Inspection (OK · Issue · N/A)",
+      tristate_hint: "Unambiguous status per item",
+      chk_crateOuter: "Outer crate / transport packaging undamaged & dry",
+      chk_innerPacking: "Interior cushioning / packing intact & reusable",
+      chk_customsSeal: "Customs seal / Carnet ATA intact",
+      chk_acclimatized: "24h acclimatization period observed",
+      chk_partsComplete: "All components, frame, hardware & accessories complete",
+      chk_mediaTested: "Media / electrical components tested",
+      tri_ok: "OK",
+      tri_issue: "!",
+      tri_na: "N/A",
+      tri_print_ok: "OK",
+      tri_print_issue: "ISSUE",
+      tri_print_na: "N/A",
+      ph_add_check: "Add custom check item (e.g. neon tube, plinth)…",
+      btn_add_check: "+ Item",
       lbl_notes: "General Notes / Packing / Climate",
       sec_signatures: "4. Sign-off & Signatures",
       sig_registrar: "Registrar / Institution",
@@ -123,59 +199,46 @@
       footer_privacy: "100% local processing — no upload, no cookies, self-contained JSON & A4 PDF export.",
       tag_incoming: "Incoming",
       tag_outgoing_new: "New at Outgoing",
-      note_placeholder: "Describe condition finding (e.g. 4 mm edge abrasion lower left)…",
+      note_placeholder: "Describe finding (e.g. 4 mm edge abrasion lower left)…",
       confirm_new: "Discard current report and open a blank sheet?",
-      confirm_clear_pins: "Remove all markers from the artwork photo?",
+      confirm_clear_pins: "Remove all markers on the current view?",
       toast_demo_loaded: "Demo record loaded",
       toast_new_created: "Blank report created",
-      toast_json_exported: "JSON archive saved",
+      toast_json_exported: "JSON archive with SHA-256 saved",
       toast_json_imported: "Report loaded from JSON",
+      toast_json_tampered: "Report loaded — note: content differs from export checksum",
       toast_json_invalid: "Invalid condition report JSON file",
-      toast_photo_loaded: "Artwork photo embedded locally"
+      toast_photo_loaded: "Photo compressed & embedded locally",
+      toast_untrusted_img: "Blocked untrusted image format on import"
     }
   };
 
-  const CATEGORIES = ["abrasion", "structural", "surface", "mounting", "media"];
-
   function buildDemoArtworkDataUri() {
-    // Crisp museum elevation & isometric plinth drawing (zero external assets, works 100% offline)
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 640" width="960" height="640">
       <rect width="960" height="640" fill="#efede7"/>
       <g stroke="#d9d5cb" stroke-width="1">
-        <line x1="0" y1="80" x2="960" y2="80"/>
-        <line x1="0" y1="160" x2="960" y2="160"/>
-        <line x1="0" y1="240" x2="960" y2="240"/>
-        <line x1="0" y1="320" x2="960" y2="320"/>
-        <line x1="0" y1="400" x2="960" y2="400"/>
-        <line x1="0" y1="480" x2="960" y2="480"/>
+        <line x1="0" y1="80" x2="960" y2="80"/><line x1="0" y1="160" x2="960" y2="160"/>
+        <line x1="0" y1="240" x2="960" y2="240"/><line x1="0" y1="320" x2="960" y2="320"/>
+        <line x1="0" y1="400" x2="960" y2="400"/><line x1="0" y1="480" x2="960" y2="480"/>
         <line x1="0" y1="560" x2="960" y2="560"/>
-        <line x1="120" y1="0" x2="120" y2="640"/>
-        <line x1="240" y1="0" x2="240" y2="640"/>
-        <line x1="360" y1="0" x2="360" y2="640"/>
-        <line x1="480" y1="0" x2="480" y2="640"/>
-        <line x1="600" y1="0" x2="600" y2="640"/>
-        <line x1="720" y1="0" x2="720" y2="640"/>
+        <line x1="120" y1="0" x2="120" y2="640"/><line x1="240" y1="0" x2="240" y2="640"/>
+        <line x1="360" y1="0" x2="360" y2="640"/><line x1="480" y1="0" x2="480" y2="640"/>
+        <line x1="600" y1="0" x2="600" y2="640"/><line x1="720" y1="0" x2="720" y2="640"/>
         <line x1="840" y1="0" x2="840" y2="640"/>
       </g>
-      <!-- Outer gallery wall shadow -->
       <rect x="190" y="96" width="580" height="448" fill="#e5e2d9" stroke="#1c1c1a" stroke-width="2"/>
-      <!-- Anodized aluminum frame -->
       <rect x="218" y="124" width="524" height="392" fill="#f9f8f4" stroke="#1c1c1a" stroke-width="2.5"/>
-      <!-- Glass vitrine reflection diagonals -->
       <line x1="242" y1="148" x2="368" y2="274" stroke="#cfcbc0" stroke-width="2"/>
       <line x1="264" y1="148" x2="352" y2="236" stroke="#cfcbc0" stroke-width="1"/>
-      <!-- Inner modular sculpture composition -->
       <rect x="278" y="182" width="188" height="276" fill="#d8d4c8" stroke="#1c1c1a" stroke-width="1.8"/>
       <rect x="298" y="204" width="148" height="148" fill="#252522" stroke="#1c1c1a" stroke-width="1.5"/>
       <circle cx="372" cy="278" r="46" fill="none" stroke="#efede7" stroke-width="2"/>
       <rect x="498" y="182" width="184" height="128" fill="#c7c2b6" stroke="#1c1c1a" stroke-width="1.8"/>
       <rect x="498" y="330" width="184" height="128" fill="#e2dfd7" stroke="#1c1c1a" stroke-width="1.8"/>
-      <!-- 2-channel audio unit + conduit exit -->
       <rect x="526" y="366" width="128" height="56" fill="#1c1c1a"/>
       <circle cx="556" cy="394" r="14" fill="none" stroke="#efede7" stroke-width="1.6"/>
       <circle cx="624" cy="394" r="14" fill="none" stroke="#efede7" stroke-width="1.6"/>
       <path d="M654 394 L718 394 L718 486" fill="none" stroke="#1c1c1a" stroke-width="2" stroke-dasharray="6 4"/>
-      <!-- Dimension callouts -->
       <g font-family="ui-monospace, Menlo, monospace" font-size="13" fill="#4f4d47">
         <text x="218" y="84">DEMO OBJECT ELEVATION — FRONT (145 × 108 × 18 CM)</text>
         <text x="218" y="572">GLASS VITRINE · ANODIZED ALUMINUM · 2-CH AUDIO UNIT</text>
@@ -183,6 +246,18 @@
       </g>
     </svg>`;
     return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+  }
+
+  const BUILTIN_DEMO_PHOTO = buildDemoArtworkDataUri();
+
+  // Fail-closed Data-URI allowlist (prevents untrusted SVG/script injection via imported JSON)
+  function sanitizeImageDataUrl(raw) {
+    if (typeof raw !== "string" || !raw) return "";
+    if (raw === BUILTIN_DEMO_PHOTO) return raw;
+    if (/^data:image\/(?:jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=\s]+$/i.test(raw)) {
+      return raw;
+    }
+    return "";
   }
 
   function todayIso() {
@@ -193,11 +268,29 @@
     return `${y}-${m}-${day}`;
   }
 
+  function clamp(v, lo, hi) {
+    return Math.max(lo, Math.min(hi, v));
+  }
+
+  function defaultTriChecks(allOk = false) {
+    const val = allOk ? "ok" : "na";
+    return {
+      crateOuter: val,
+      innerPacking: val,
+      customsSeal: val,
+      acclimatized: val,
+      partsComplete: val,
+      mediaTested: val
+    };
+  }
+
   function createDemoState(lang = "de") {
     return {
       schemaVersion: SCHEMA_VERSION,
       lang,
       phase: "incoming",
+      overallCondition: "stable",
+      activeView: "front",
       activeCategory: "abrasion",
       meta: {
         workId: "BB14-042",
@@ -209,21 +302,26 @@
         venue: "KW Institute — Halle 2",
         dateIn: todayIso(),
         dateOut: "",
-        notes: "24h Akklimatisierung in geschlossener Klimakiste eingehalten (20 °C / 48 % rF). Leerkiste eingelagert in Depot B, Regal 4.",
+        climateTemp: "20.2",
+        climateRh: "48",
+        notes: "24h Akklimatisierung in geschlossener Klimakiste eingehalten. Leerkiste eingelagert in Depot B, Regal 4.",
         signerRegistrar: "Assistenz Registrar (Beispiel)",
         signerHandler: "Kunstspedition Berlin (Beispiel)"
       },
-      checks: {
-        crateIntact: true,
-        acclimatized: true,
-        partsComplete: true,
-        mediaTested: true,
-        handlingGloves: true
+      checks: defaultTriChecks(true),
+      customChecks: [
+        { id: "cust_1", label: "Baumwoll-/Nitrilhandschuhe & Saugnapf beim Verglasen genutzt", status: "ok" }
+      ],
+      photos: {
+        front: BUILTIN_DEMO_PHOTO,
+        back: "",
+        detail: "",
+        crate: ""
       },
-      photoDataUrl: buildDemoArtworkDataUri(),
       pins: [
         {
           id: "pin_1",
+          view: "front",
           x: 23.2,
           y: 78.5,
           category: "abrasion",
@@ -232,6 +330,7 @@
         },
         {
           id: "pin_2",
+          view: "front",
           x: 34.8,
           y: 34.2,
           category: "surface",
@@ -240,6 +339,7 @@
         },
         {
           id: "pin_3",
+          view: "front",
           x: 74.6,
           y: 66.5,
           category: "media",
@@ -259,6 +359,8 @@
       schemaVersion: SCHEMA_VERSION,
       lang,
       phase: "incoming",
+      overallCondition: "stable",
+      activeView: "front",
       activeCategory: "abrasion",
       meta: {
         workId: "",
@@ -270,29 +372,160 @@
         venue: "",
         dateIn: todayIso(),
         dateOut: "",
+        climateTemp: "",
+        climateRh: "",
         notes: "",
         signerRegistrar: "",
         signerHandler: ""
       },
-      checks: {
-        crateIntact: false,
-        acclimatized: false,
-        partsComplete: false,
-        mediaTested: false,
-        handlingGloves: false
-      },
-      photoDataUrl: "",
+      checks: defaultTriChecks(false),
+      customChecks: [],
+      photos: { front: "", back: "", detail: "", crate: "" },
       pins: [],
-      signatures: {
-        registrar: "",
-        handler: ""
-      }
+      signatures: { registrar: "", handler: "" }
     };
   }
 
-  // --- State & Selection ---
-  let state = loadFromStorage() || createDemoState("de");
+  function normalizeTriVal(v) {
+    if (v === "ok" || v === "issue" || v === "na") return v;
+    if (v === true) return "ok";
+    return "na";
+  }
+
+  function normalizeState(raw) {
+    if (!raw || typeof raw !== "object") return { state: null, blockedImg: false };
+    let blockedImg = false;
+    const base = createBlankState(raw.lang === "en" ? "en" : "de");
+
+    // Migrate v1 single photoDataUrl -> v2 photos.front
+    const photos = { front: "", back: "", detail: "", crate: "" };
+    if (raw.photos && typeof raw.photos === "object") {
+      VIEWS.forEach((v) => {
+        const val = raw.photos[v];
+        if (typeof val === "string" && val) {
+          const clean = sanitizeImageDataUrl(val);
+          if (!clean) blockedImg = true;
+          photos[v] = clean;
+        }
+      });
+    } else if (typeof raw.photoDataUrl === "string" && raw.photoDataUrl) {
+      const clean = sanitizeImageDataUrl(raw.photoDataUrl);
+      if (!clean) blockedImg = true;
+      photos.front = clean;
+    }
+
+    // Migrate v1 boolean checks -> v2 tri-state checks
+    const checks = defaultTriChecks(false);
+    if (raw.checks && typeof raw.checks === "object") {
+      STANDARD_CHECK_IDS.forEach((cid) => {
+        if (cid in raw.checks) checks[cid] = normalizeTriVal(raw.checks[cid]);
+      });
+      if ("crateIntact" in raw.checks && !("crateOuter" in raw.checks)) {
+        checks.crateOuter = normalizeTriVal(raw.checks.crateIntact);
+      }
+    }
+
+    const customChecks = Array.isArray(raw.customChecks)
+      ? raw.customChecks
+          .filter((c) => c && typeof c.label === "string" && c.label.trim())
+          .slice(0, 12)
+          .map((c, idx) => ({
+            id: typeof c.id === "string" && c.id ? c.id : `cust_${Date.now()}_${idx}`,
+            label: c.label.trim().slice(0, 120),
+            status: normalizeTriVal(c.status)
+          }))
+      : [];
+
+    const sigRegRaw = raw.signatures && typeof raw.signatures.registrar === "string" ? raw.signatures.registrar : "";
+    const sigHanRaw = raw.signatures && typeof raw.signatures.handler === "string" ? raw.signatures.handler : "";
+    const sigReg = sanitizeImageDataUrl(sigRegRaw);
+    const sigHan = sanitizeImageDataUrl(sigHanRaw);
+    if ((sigRegRaw && !sigReg) || (sigHanRaw && !sigHan)) blockedImg = true;
+
+    const merged = {
+      schemaVersion: SCHEMA_VERSION,
+      lang: raw.lang === "en" ? "en" : "de",
+      phase: raw.phase === "outgoing" ? "outgoing" : "incoming",
+      overallCondition: ["stable", "caution", "conservator"].includes(raw.overallCondition)
+        ? raw.overallCondition
+        : "stable",
+      activeView: VIEWS.includes(raw.activeView) ? raw.activeView : "front",
+      activeCategory: CATEGORIES.includes(raw.activeCategory) ? raw.activeCategory : "abrasion",
+      meta: { ...base.meta, ...(raw.meta && typeof raw.meta === "object" ? raw.meta : {}) },
+      checks,
+      customChecks,
+      photos,
+      pins: Array.isArray(raw.pins)
+        ? raw.pins
+            .filter((p) => p && typeof p.x === "number" && typeof p.y === "number")
+            .map((p, idx) => ({
+              id: typeof p.id === "string" && p.id ? p.id : `pin_${Date.now()}_${idx}`,
+              view: VIEWS.includes(p.view) ? p.view : "front",
+              x: clamp(p.x, 1, 99),
+              y: clamp(p.y, 1, 99),
+              category: CATEGORIES.includes(p.category) ? p.category : "abrasion",
+              phase: p.phase === "outgoing" ? "outgoing" : "incoming",
+              note: typeof p.note === "string" ? p.note : ""
+            }))
+        : [],
+      signatures: { registrar: sigReg, handler: sigHan }
+    };
+    return { state: merged, blockedImg };
+  }
+
+  // --- IndexedDB Offline Store (avoids 5 MB localStorage ceiling with 4 photos) ---
+  function openIdb() {
+    return new Promise((resolve, reject) => {
+      if (!("indexedDB" in window)) return reject(new Error("no idb"));
+      const req = indexedDB.open(IDB_NAME, 1);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(IDB_STORE)) db.createObjectStore(IDB_STORE);
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error || new Error("idb open fail"));
+    });
+  }
+
+  async function saveToIdb(obj) {
+    const db = await openIdb();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(IDB_STORE, "readwrite");
+      tx.objectStore(IDB_STORE).put(obj, IDB_RECORD_KEY);
+      tx.oncomplete = () => { db.close(); resolve(); };
+      tx.onerror = () => { db.close(); reject(tx.error); };
+    });
+  }
+
+  async function loadFromIdb() {
+    try {
+      const db = await openIdb();
+      return await new Promise((resolve) => {
+        const tx = db.transaction(IDB_STORE, "readonly");
+        const req = tx.objectStore(IDB_STORE).get(IDB_RECORD_KEY);
+        req.onsuccess = () => { db.close(); resolve(req.result || null); };
+        req.onerror = () => { db.close(); resolve(null); };
+      });
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function loadFromLocalStorageFallback() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem(LEGACY_STORAGE_KEY);
+      if (!raw) return null;
+      return JSON.parse(raw);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  // --- State ---
+  let state = createDemoState("de");
   let selectedPinId = null;
+  let lastImportedDigest = null; // When loaded from JSON, tracks export digest for tamper verification
+  let pinHistoryStack = [];
   let toastTimer = null;
 
   // --- DOM refs ---
@@ -301,23 +534,34 @@
     artworkImg: document.getElementById("artwork-img"),
     pinLayer: document.getElementById("pin-layer"),
     photoEmpty: document.getElementById("photo-empty"),
+    printPhotos: document.getElementById("print-photos"),
     findingsList: document.getElementById("findings-list"),
     findingsEmpty: document.getElementById("findings-empty"),
+    tristateList: document.getElementById("tristate-list"),
     countTotal: document.getElementById("count-total"),
+    countIssues: document.getElementById("count-issues"),
+    pillIssuesWrap: document.getElementById("pill-issues-wrap"),
     countNew: document.getElementById("count-new"),
     pillNewWrap: document.getElementById("pill-new-wrap"),
     autosaveStatus: document.getElementById("autosave-status"),
+    integrityPill: document.getElementById("integrity-pill"),
     digestDisplay: document.getElementById("digest-display"),
     printDocTitle: document.getElementById("print-doc-title"),
     printModeBadge: document.getElementById("print-mode-badge"),
     printDateLine: document.getElementById("print-date-line"),
     printDigestLine: document.getElementById("print-digest-line"),
     printPhaseText: document.getElementById("print-phase-text"),
+    printOverallText: document.getElementById("print-overall-text"),
     toast: document.getElementById("toast"),
     inputPhoto: document.getElementById("input-photo"),
     inputImportJson: document.getElementById("input-import-json"),
+    btnUndoPin: document.getElementById("btn-undo-pin"),
+    formAddCheck: document.getElementById("form-add-check"),
+    inputNewCheck: document.getElementById("input-new-check"),
     sigRegistrar: document.getElementById("sig-registrar"),
-    sigHandler: document.getElementById("sig-handler")
+    sigHandler: document.getElementById("sig-handler"),
+    sigPrintRegistrar: document.getElementById("sig-print-registrar"),
+    sigPrintHandler: document.getElementById("sig-print-handler")
   };
 
   function t(key) {
@@ -329,65 +573,23 @@
     el.toast.textContent = msg;
     el.toast.hidden = false;
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => {
-      el.toast.hidden = true;
-    }, 2400);
-  }
-
-  function loadFromStorage() {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (!raw) return null;
-      const parsed = JSON.parse(raw);
-      return normalizeState(parsed);
-    } catch (_) {
-      return null;
-    }
-  }
-
-  function normalizeState(raw) {
-    if (!raw || typeof raw !== "object") return null;
-    const base = createBlankState(raw.lang === "en" ? "en" : "de");
-    const merged = {
-      schemaVersion: SCHEMA_VERSION,
-      lang: raw.lang === "en" ? "en" : "de",
-      phase: raw.phase === "outgoing" ? "outgoing" : "incoming",
-      activeCategory: CATEGORIES.includes(raw.activeCategory) ? raw.activeCategory : "abrasion",
-      meta: { ...base.meta, ...(raw.meta && typeof raw.meta === "object" ? raw.meta : {}) },
-      checks: { ...base.checks, ...(raw.checks && typeof raw.checks === "object" ? raw.checks : {}) },
-      photoDataUrl: typeof raw.photoDataUrl === "string" ? raw.photoDataUrl : "",
-      pins: Array.isArray(raw.pins)
-        ? raw.pins
-            .filter((p) => p && typeof p.x === "number" && typeof p.y === "number")
-            .map((p, idx) => ({
-              id: typeof p.id === "string" && p.id ? p.id : `pin_${Date.now()}_${idx}`,
-              x: clamp(p.x, 0, 100),
-              y: clamp(p.y, 0, 100),
-              category: CATEGORIES.includes(p.category) ? p.category : "abrasion",
-              phase: p.phase === "outgoing" ? "outgoing" : "incoming",
-              note: typeof p.note === "string" ? p.note : ""
-            }))
-        : [],
-      signatures: {
-        registrar: raw.signatures && typeof raw.signatures.registrar === "string" ? raw.signatures.registrar : "",
-        handler: raw.signatures && typeof raw.signatures.handler === "string" ? raw.signatures.handler : ""
-      }
-    };
-    return merged;
-  }
-
-  function clamp(v, lo, hi) {
-    return Math.max(lo, Math.min(hi, v));
+    toastTimer = setTimeout(() => { el.toast.hidden = true; }, 2800);
   }
 
   async function computeDigestHex(payloadObj) {
     const canonical = JSON.stringify({
       schemaVersion: payloadObj.schemaVersion,
       phase: payloadObj.phase,
+      overallCondition: payloadObj.overallCondition,
       meta: payloadObj.meta,
       checks: payloadObj.checks,
+      customChecks: payloadObj.customChecks,
       pins: payloadObj.pins,
-      photoLen: (payloadObj.photoDataUrl || "").length
+      photoLens: VIEWS.map((v) => (payloadObj.photos && payloadObj.photos[v] ? payloadObj.photos[v].length : 0)),
+      sigLens: [
+        (payloadObj.signatures && payloadObj.signatures.registrar ? payloadObj.signatures.registrar.length : 0),
+        (payloadObj.signatures && payloadObj.signatures.handler ? payloadObj.signatures.handler.length : 0)
+      ]
     });
     try {
       if (window.crypto && window.crypto.subtle) {
@@ -398,41 +600,61 @@
           .join("")
           .slice(0, 16);
       }
-    } catch (_) {
-      // Fallback for non-secure contexts (e.g. plain http LAN IP)
-    }
+    } catch (_) {}
     let h = 2166136261;
     for (let i = 0; i < canonical.length; i++) {
       h ^= canonical.charCodeAt(i);
       h = Math.imul(h, 16777619);
     }
-    return ("fnv1a_" + (h >>> 0).toString(16).padStart(8, "0"));
+    return "fnv1a_" + (h >>> 0).toString(16).padStart(8, "0");
   }
 
-  function persistState() {
+  async function persistState() {
+    const now = new Date();
+    const stamp = [now.getHours(), now.getMinutes(), now.getSeconds()]
+      .map((n) => String(n).padStart(2, "0"))
+      .join(":");
+    let savedWhere = "IndexedDB";
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-      const now = new Date();
-      const hh = String(now.getHours()).padStart(2, "0");
-      const mm = String(now.getMinutes()).padStart(2, "0");
-      const ss = String(now.getSeconds()).padStart(2, "0");
-      el.autosaveStatus.textContent = `${t("status_saved_at")} ${hh}:${mm}:${ss}`;
+      await saveToIdb(state);
     } catch (_) {
-      el.autosaveStatus.textContent = t("status_storage_warn");
+      savedWhere = "localStorage";
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (__) {
+        el.autosaveStatus.textContent = t("status_storage_warn");
+        await updateDigestAndPrintHeader();
+        return;
+      }
     }
-    updateDigestAndPrintHeader();
+    el.autosaveStatus.textContent = `${t("status_saved_at")} ${stamp} (${savedWhere})`;
+    await updateDigestAndPrintHeader();
   }
 
   async function updateDigestAndPrintHeader() {
     const hex = await computeDigestHex(state);
     el.digestDisplay.textContent = `SHA-256: ${hex}`;
+    if (lastImportedDigest) {
+      const ok = lastImportedDigest === hex;
+      el.integrityPill.hidden = false;
+      el.integrityPill.textContent = ok ? t("integrity_verified") : t("integrity_modified");
+      el.integrityPill.classList.toggle("is-tampered", !ok);
+    } else {
+      el.integrityPill.hidden = true;
+    }
+
     const docLabel = [state.meta.workId, state.meta.artist, state.meta.title].filter(Boolean).join(" — ") || "—";
     el.printDocTitle.textContent = docLabel;
     const phaseTxt = state.phase === "outgoing" ? t("phase_outgoing") : t("phase_incoming");
-    el.printModeBadge.textContent = phaseTxt.toUpperCase();
+    const ovTxt = t("ov_" + state.overallCondition);
+    el.printModeBadge.textContent = `${phaseTxt.toUpperCase()} · ${ovTxt.toUpperCase()}`;
     el.printPhaseText.textContent = phaseTxt;
-    el.printDateLine.textContent = `IN: ${state.meta.dateIn || "—"} | OUT: ${state.meta.dateOut || "—"}`;
-    el.printDigestLine.textContent = `ID: ${hex}`;
+    el.printOverallText.textContent = `| ${t("overall_label")}: ${ovTxt}`;
+    const climate = (state.meta.climateTemp || state.meta.climateRh)
+      ? ` · ${state.meta.climateTemp || "—"}°C / ${state.meta.climateRh || "—"}% rF`
+      : "";
+    el.printDateLine.textContent = `IN: ${state.meta.dateIn || "—"} | OUT: ${state.meta.dateOut || "—"}${climate}`;
+    el.printDigestLine.textContent = `SHA-256: ${hex}`;
   }
 
   function applyI18n() {
@@ -440,6 +662,10 @@
     document.querySelectorAll("[data-i18n]").forEach((node) => {
       const k = node.getAttribute("data-i18n");
       if (k) node.textContent = t(k);
+    });
+    document.querySelectorAll("[data-i18n-placeholder]").forEach((node) => {
+      const k = node.getAttribute("data-i18n-placeholder");
+      if (k) node.setAttribute("placeholder", t(k));
     });
     document.querySelectorAll("[data-lang]").forEach((btn) => {
       btn.classList.toggle("is-active", btn.getAttribute("data-lang") === state.lang);
@@ -449,29 +675,148 @@
   function renderFormFields() {
     document.querySelectorAll("[data-field]").forEach((inp) => {
       const key = inp.getAttribute("data-field");
-      if (key in state.meta) {
-        if (inp.value !== state.meta[key]) inp.value = state.meta[key] || "";
+      if (key in state.meta && inp.value !== (state.meta[key] || "")) {
+        inp.value = state.meta[key] || "";
       }
-    });
-    document.querySelectorAll("[data-check]").forEach((chk) => {
-      const key = chk.getAttribute("data-check");
-      if (key in state.checks) chk.checked = Boolean(state.checks[key]);
     });
     document.querySelectorAll("[data-phase]").forEach((btn) => {
       btn.classList.toggle("is-active", btn.getAttribute("data-phase") === state.phase);
     });
+    document.querySelectorAll("[data-overall]").forEach((btn) => {
+      btn.classList.toggle("is-active", btn.getAttribute("data-overall") === state.overallCondition);
+    });
     document.querySelectorAll("[data-cat]").forEach((btn) => {
       btn.classList.toggle("is-active", btn.getAttribute("data-cat") === state.activeCategory);
     });
+    document.querySelectorAll("[data-view]").forEach((btn) => {
+      const v = btn.getAttribute("data-view");
+      btn.classList.toggle("is-active", v === state.activeView);
+      btn.classList.toggle("has-photo", Boolean(state.photos[v]));
+    });
+    VIEWS.forEach((v) => {
+      const badge = document.querySelector(`[data-view-badge="${v}"]`);
+      if (badge) {
+        badge.textContent = String(state.pins.filter((p) => p.view === v).length);
+      }
+    });
+    el.btnUndoPin.disabled = pinHistoryStack.length === 0;
+  }
+
+  function renderTriStateChecklist() {
+    el.tristateList.innerHTML = "";
+    let issueCount = 0;
+
+    const items = [
+      ...STANDARD_CHECK_IDS.map((id) => ({ id, label: t("chk_" + id), status: state.checks[id] || "na", custom: false })),
+      ...state.customChecks.map((c) => ({ id: c.id, label: c.label, status: c.status || "na", custom: true }))
+    ];
+
+    items.forEach((item) => {
+      if (item.status === "issue") issueCount++;
+      const row = document.createElement("div");
+      row.className = `tri-row${item.status === "issue" ? " is-issue" : ""}`;
+
+      const lblWrap = document.createElement("div");
+      lblWrap.className = "tri-label";
+      const lblSpan = document.createElement("span");
+      lblSpan.textContent = item.label;
+      lblWrap.appendChild(lblSpan);
+
+      if (item.custom) {
+        const rm = document.createElement("button");
+        rm.type = "button";
+        rm.className = "tri-del no-print";
+        rm.textContent = "×";
+        rm.setAttribute("aria-label", "Remove custom check");
+        rm.addEventListener("click", () => {
+          state.customChecks = state.customChecks.filter((c) => c.id !== item.id);
+          persistState();
+          renderTriStateChecklist();
+        });
+        lblWrap.appendChild(rm);
+      }
+
+      const grp = document.createElement("div");
+      grp.className = "tri-btns no-print";
+      grp.setAttribute("role", "group");
+      [["ok", t("tri_ok")], ["issue", t("tri_issue")], ["na", t("tri_na")]].forEach(([val, txt]) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = `tri-btn${item.status === val ? " is-active" : ""}`;
+        b.dataset.val = val;
+        b.textContent = txt;
+        b.addEventListener("click", () => {
+          if (item.custom) {
+            const target = state.customChecks.find((c) => c.id === item.id);
+            if (target) target.status = val;
+          } else {
+            state.checks[item.id] = val;
+          }
+          persistState();
+          renderTriStateChecklist();
+        });
+        grp.appendChild(b);
+      });
+
+      const printBadge = document.createElement("span");
+      printBadge.className = "tri-print-val print-only";
+      printBadge.textContent = t("tri_print_" + item.status);
+
+      row.append(lblWrap, grp, printBadge);
+      el.tristateList.appendChild(row);
+    });
+
+    el.countIssues.textContent = String(issueCount);
+    el.pillIssuesWrap.hidden = issueCount === 0;
   }
 
   function renderPhoto() {
-    const hasPhoto = Boolean(state.photoDataUrl);
+    const src = state.photos[state.activeView] || "";
+    const hasPhoto = Boolean(src);
     el.photoFrame.hidden = !hasPhoto;
     el.photoEmpty.hidden = hasPhoto;
-    if (hasPhoto && el.artworkImg.src !== state.photoDataUrl) {
-      el.artworkImg.src = state.photoDataUrl;
+    if (hasPhoto && el.artworkImg.src !== src) {
+      el.artworkImg.src = src;
     }
+  }
+
+  function renderPrintPhotos() {
+    el.printPhotos.innerHTML = "";
+    const globalIdxMap = new Map(state.pins.map((p, idx) => [p.id, idx + 1]));
+    VIEWS.forEach((v) => {
+      const src = state.photos[v];
+      if (!src) return;
+      const card = document.createElement("div");
+      card.className = "print-photo-card";
+
+      const cap = document.createElement("div");
+      cap.className = "print-photo-caption";
+      cap.textContent = t("view_" + v);
+
+      const frame = document.createElement("div");
+      frame.className = "photo-frame";
+
+      const img = document.createElement("img");
+      img.src = src;
+      img.alt = t("view_" + v);
+
+      const layer = document.createElement("div");
+      layer.className = "pin-layer";
+      state.pins
+        .filter((p) => p.view === v)
+        .forEach((pin) => {
+          const dot = document.createElement("div");
+          dot.className = `pin pin-${pin.category}${pin.phase === "outgoing" ? " is-outgoing-new" : ""}`;
+          dot.style.left = `${pin.x.toFixed(2)}%`;
+          dot.style.top = `${pin.y.toFixed(2)}%`;
+          dot.textContent = String(globalIdxMap.get(pin.id) || "");
+          layer.appendChild(dot);
+        });
+
+      frame.append(img, layer);
+      card.append(cap, frame);
+      el.printPhotos.appendChild(card);
+    });
   }
 
   function renderPinsAndFindings() {
@@ -489,18 +834,20 @@
       const num = idx + 1;
       const isSelected = pin.id === selectedPinId;
 
-      // 1. Pin marker on photo
-      const dot = document.createElement("div");
-      dot.className = `pin pin-${pin.category}${isSelected ? " is-selected" : ""}${pin.phase === "outgoing" ? " is-outgoing-new" : ""}`;
-      dot.style.left = `${pin.x.toFixed(2)}%`;
-      dot.style.top = `${pin.y.toFixed(2)}%`;
-      dot.textContent = String(num);
-      dot.title = `#${num} (${t("cat_" + pin.category)})`;
-      dot.dataset.pinId = pin.id;
-      attachPinDragHandlers(dot, pin);
-      el.pinLayer.appendChild(dot);
+      // 1. Pin marker on currently active view
+      if (pin.view === state.activeView) {
+        const dot = document.createElement("div");
+        dot.className = `pin pin-${pin.category}${isSelected ? " is-selected" : ""}${pin.phase === "outgoing" ? " is-outgoing-new" : ""}`;
+        dot.style.left = `${pin.x.toFixed(2)}%`;
+        dot.style.top = `${pin.y.toFixed(2)}%`;
+        dot.textContent = String(num);
+        dot.title = `#${num} [${CAT_CODE[pin.category]}] ${t("cat_" + pin.category)}`;
+        dot.dataset.pinId = pin.id;
+        attachPinDragHandlers(dot, pin);
+        el.pinLayer.appendChild(dot);
+      }
 
-      // 2. Structured finding row
+      // 2. Structured finding row (shows ALL views with view badge + B/W-safe code)
       const card = document.createElement("div");
       card.className = `finding-card${isSelected ? " is-selected" : ""}`;
       card.dataset.pinId = pin.id;
@@ -511,19 +858,28 @@
       badge.textContent = String(num);
       badge.addEventListener("click", () => {
         selectedPinId = pin.id;
-        renderPinsAndFindings();
+        if (state.activeView !== pin.view) {
+          state.activeView = pin.view;
+          renderAll();
+        } else {
+          renderPinsAndFindings();
+        }
       });
 
       const body = document.createElement("div");
       const top = document.createElement("div");
       top.className = "finding-top";
 
+      const viewTag = document.createElement("span");
+      viewTag.className = "phase-tag";
+      viewTag.textContent = `${t("view_" + pin.view)} · ${CAT_CODE[pin.category]}`;
+
       const sel = document.createElement("select");
       sel.className = "finding-cat-select";
       CATEGORIES.forEach((c) => {
         const opt = document.createElement("option");
         opt.value = c;
-        opt.textContent = t("cat_" + c);
+        opt.textContent = `[${CAT_CODE[c]}] ${t("cat_" + c)}`;
         if (c === pin.category) opt.selected = true;
         sel.appendChild(opt);
       });
@@ -541,7 +897,7 @@
       coord.className = "hint mono";
       coord.textContent = `(${pin.x.toFixed(1)}%, ${pin.y.toFixed(1)}%)`;
 
-      top.append(sel, pTag, coord);
+      top.append(viewTag, sel, pTag, coord);
 
       const noteInput = document.createElement("input");
       noteInput.type = "text";
@@ -567,15 +923,20 @@
       delBtn.setAttribute("aria-label", "Remove finding");
       delBtn.textContent = "×";
       delBtn.addEventListener("click", () => {
+        pinHistoryStack.push(JSON.parse(JSON.stringify(state.pins)));
+        if (pinHistoryStack.length > 20) pinHistoryStack.shift();
         state.pins = state.pins.filter((p) => p.id !== pin.id);
         if (selectedPinId === pin.id) selectedPinId = null;
         persistState();
+        renderFormFields();
         renderPinsAndFindings();
       });
 
       card.append(badge, body, delBtn);
       el.findingsList.appendChild(card);
     });
+
+    renderPrintPhotos();
   }
 
   function syncSelectionHighlight() {
@@ -587,7 +948,7 @@
     });
   }
 
-  // --- Photo Pin Placement & Drag ---
+  // --- Photo Pin Placement & Drag (with 8px touch jitter guard) ---
   let dragPinState = null;
 
   function attachPinDragHandlers(dotEl, pin) {
@@ -598,11 +959,21 @@
       const rect = el.artworkImg.getBoundingClientRect();
       if (!rect.width || !rect.height) return;
       dotEl.setPointerCapture(ev.pointerId);
-      dragPinState = { pin, dotEl, rect, moved: false };
+      dragPinState = {
+        pin,
+        dotEl,
+        rect,
+        startX: ev.clientX,
+        startY: ev.clientY,
+        moved: false
+      };
     });
 
     dotEl.addEventListener("pointermove", (ev) => {
       if (!dragPinState || dragPinState.pin.id !== pin.id) return;
+      const dx = Math.abs(ev.clientX - dragPinState.startX);
+      const dy = Math.abs(ev.clientY - dragPinState.startY);
+      if (!dragPinState.moved && dx < 6 && dy < 6) return;
       const { rect } = dragPinState;
       const x = clamp(((ev.clientX - rect.left) / rect.width) * 100, 1, 99);
       const y = clamp(((ev.clientY - rect.top) / rect.height) * 100, 1, 99);
@@ -628,13 +999,16 @@
 
   el.photoFrame.addEventListener("pointerdown", (ev) => {
     if (ev.target.closest(".pin")) return;
-    if (!state.photoDataUrl) return;
+    if (!state.photos[state.activeView]) return;
     const rect = el.artworkImg.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
     const x = clamp(((ev.clientX - rect.left) / rect.width) * 100, 1, 99);
     const y = clamp(((ev.clientY - rect.top) / rect.height) * 100, 1, 99);
+    pinHistoryStack.push(JSON.parse(JSON.stringify(state.pins)));
+    if (pinHistoryStack.length > 20) pinHistoryStack.shift();
     const newPin = {
       id: `pin_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      view: state.activeView,
       x: Math.round(x * 10) / 10,
       y: Math.round(y * 10) / 10,
       category: state.activeCategory,
@@ -644,23 +1018,46 @@
     state.pins.push(newPin);
     selectedPinId = newPin.id;
     persistState();
+    renderFormFields();
     renderPinsAndFindings();
 
-    // Focus the newly created note input directly for rapid hall-floor entry
     const row = el.findingsList.querySelector(`.finding-card[data-pin-id="${newPin.id}"] .finding-note-input`);
     if (row) row.focus();
   });
 
-  // --- Client-side photo compression (keeps offline JSON archives lean & localStorage safe) ---
-  function compressPhotoFile(file) {
+  // --- Client-side photo compression (respects modern browser EXIF orientation via createImageBitmap when available) ---
+  async function compressPhotoFile(file) {
+    const maxEdge = 1500;
+    if (typeof window.createImageBitmap === "function") {
+      try {
+        const bmp = await createImageBitmap(file, { imageOrientation: "from-image" });
+        let w = bmp.width;
+        let h = bmp.height;
+        if (w > maxEdge || h > maxEdge) {
+          const ratio = Math.min(maxEdge / w, maxEdge / h);
+          w = Math.round(w * ratio);
+          h = Math.round(h * ratio);
+        }
+        const canvas = document.createElement("canvas");
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext("2d");
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, w, h);
+        ctx.drawImage(bmp, 0, 0, w, h);
+        bmp.close();
+        return canvas.toDataURL("image/jpeg", 0.80);
+      } catch (_) {
+        // Fallback below
+      }
+    }
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
       reader.onerror = () => reject(new Error("read error"));
       reader.onload = () => {
         const img = new Image();
-        img.onerror = () => reject(new Error("image decode error"));
+        img.onerror = () => reject(new Error("decode error"));
         img.onload = () => {
-          const maxEdge = 1500;
           let w = img.naturalWidth || img.width;
           let h = img.naturalHeight || img.height;
           if (w > maxEdge || h > maxEdge) {
@@ -675,7 +1072,7 @@
           ctx.fillStyle = "#ffffff";
           ctx.fillRect(0, 0, w, h);
           ctx.drawImage(img, 0, 0, w, h);
-          resolve(canvas.toDataURL("image/jpeg", 0.82));
+          resolve(canvas.toDataURL("image/jpeg", 0.80));
         };
         img.src = reader.result;
       };
@@ -689,17 +1086,47 @@
     if (!file) return;
     try {
       const dataUrl = await compressPhotoFile(file);
-      state.photoDataUrl = dataUrl;
-      persistState();
+      state.photos[state.activeView] = dataUrl;
+      await persistState();
+      renderFormFields();
       renderPhoto();
+      renderPrintPhotos();
       showToast(t("toast_photo_loaded"));
     } catch (_) {
       showToast("Error loading image");
     }
   });
 
-  // --- Signature Pads ---
+  // --- HiDPI Signature Pads + Print-Safe <img> Mirrors (fixes blank <canvas> in Firefox/Safari PDF print!) ---
+  function initSignatureCanvasSize(canvas) {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+    const w = Math.max(280, Math.round(canvas.clientWidth || 360));
+    const h = Math.max(84, Math.round(canvas.clientHeight || 92));
+    if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+    }
+    return dpr;
+  }
+
+  function syncSignaturePrintMirrors() {
+    [
+      ["registrar", el.sigPrintRegistrar],
+      ["handler", el.sigPrintHandler]
+    ].forEach(([key, imgEl]) => {
+      const src = state.signatures[key] || "";
+      if (src) {
+        imgEl.src = src;
+        imgEl.hidden = false;
+      } else {
+        imgEl.removeAttribute("src");
+        imgEl.hidden = true;
+      }
+    });
+  }
+
   function setupSignaturePad(canvas, key) {
+    initSignatureCanvasSize(canvas);
     const ctx = canvas.getContext("2d");
     let drawing = false;
 
@@ -716,7 +1143,7 @@
       canvas.setPointerCapture(ev.pointerId);
       const p = getPos(ev);
       ctx.strokeStyle = "#161614";
-      ctx.lineWidth = 2.1;
+      ctx.lineWidth = Math.max(2.0, (window.devicePixelRatio || 1) * 1.6);
       ctx.lineCap = "round";
       ctx.lineJoin = "round";
       ctx.beginPath();
@@ -734,6 +1161,7 @@
       if (!drawing) return;
       drawing = false;
       state.signatures[key] = canvas.toDataURL("image/png");
+      syncSignaturePrintMirrors();
       persistState();
     };
     canvas.addEventListener("pointerup", stop);
@@ -741,7 +1169,9 @@
   }
 
   function redrawSignatures() {
+    syncSignaturePrintMirrors();
     [["registrar", el.sigRegistrar], ["handler", el.sigHandler]].forEach(([key, canvas]) => {
+      initSignatureCanvasSize(canvas);
       const ctx = canvas.getContext("2d");
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       const src = state.signatures[key];
@@ -773,14 +1203,6 @@
     });
   });
 
-  document.querySelectorAll("[data-check]").forEach((chk) => {
-    chk.addEventListener("change", () => {
-      const key = chk.getAttribute("data-check");
-      state.checks[key] = chk.checked;
-      persistState();
-    });
-  });
-
   document.querySelectorAll("[data-lang]").forEach((btn) => {
     btn.addEventListener("click", () => {
       state.lang = btn.getAttribute("data-lang");
@@ -800,6 +1222,24 @@
     });
   });
 
+  document.querySelectorAll("[data-overall]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.overallCondition = btn.getAttribute("data-overall");
+      persistState();
+      renderAll();
+    });
+  });
+
+  document.querySelectorAll("[data-view]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.activeView = btn.getAttribute("data-view");
+      persistState();
+      renderFormFields();
+      renderPhoto();
+      renderPinsAndFindings();
+    });
+  });
+
   document.querySelectorAll("[data-cat]").forEach((btn) => {
     btn.addEventListener("click", () => {
       state.activeCategory = btn.getAttribute("data-cat");
@@ -807,9 +1247,34 @@
     });
   });
 
+  el.formAddCheck.addEventListener("submit", (ev) => {
+    ev.preventDefault();
+    const label = (el.inputNewCheck.value || "").trim().slice(0, 120);
+    if (!label) return;
+    state.customChecks.push({
+      id: `cust_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+      label,
+      status: "ok"
+    });
+    el.inputNewCheck.value = "";
+    persistState();
+    renderTriStateChecklist();
+  });
+
+  el.btnUndoPin.addEventListener("click", () => {
+    if (!pinHistoryStack.length) return;
+    state.pins = pinHistoryStack.pop();
+    selectedPinId = null;
+    persistState();
+    renderFormFields();
+    renderPinsAndFindings();
+  });
+
   document.getElementById("btn-demo").addEventListener("click", () => {
     state = createDemoState(state.lang);
     selectedPinId = null;
+    lastImportedDigest = null;
+    pinHistoryStack = [];
     persistState();
     renderAll();
     showToast(t("toast_demo_loaded"));
@@ -819,22 +1284,28 @@
     if (!window.confirm(t("confirm_new"))) return;
     state = createBlankState(state.lang);
     selectedPinId = null;
+    lastImportedDigest = null;
+    pinHistoryStack = [];
     persistState();
     renderAll();
     showToast(t("toast_new_created"));
   });
 
   document.getElementById("btn-clear-pins").addEventListener("click", () => {
-    if (!state.pins.length) return;
+    const viewPins = state.pins.filter((p) => p.view === state.activeView);
+    if (!viewPins.length) return;
     if (!window.confirm(t("confirm_clear_pins"))) return;
-    state.pins = [];
+    pinHistoryStack.push(JSON.parse(JSON.stringify(state.pins)));
+    state.pins = state.pins.filter((p) => p.view !== state.activeView);
     selectedPinId = null;
     persistState();
+    renderFormFields();
     renderPinsAndFindings();
   });
 
   document.getElementById("btn-export-json").addEventListener("click", async () => {
     const digest = await computeDigestHex(state);
+    lastImportedDigest = digest;
     const envelope = {
       ...state,
       exportedAt: new Date().toISOString(),
@@ -851,6 +1322,7 @@
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
+    await updateDigestAndPrintHeader();
     showToast(t("toast_json_exported"));
   });
 
@@ -859,16 +1331,26 @@
     ev.target.value = "";
     if (!file) return;
     const reader = new FileReader();
-    reader.onload = () => {
+    reader.onload = async () => {
       try {
         const parsed = JSON.parse(String(reader.result || ""));
-        const normalized = normalizeState(parsed);
+        const { state: normalized, blockedImg } = normalizeState(parsed);
         if (!normalized) throw new Error("invalid");
         state = normalized;
         selectedPinId = null;
-        persistState();
+        pinHistoryStack = [];
+        const expectedDigest = typeof parsed.integritySha256 === "string" ? parsed.integritySha256 : null;
+        lastImportedDigest = expectedDigest;
+        await persistState();
         renderAll();
-        showToast(t("toast_json_imported"));
+        const actualDigest = await computeDigestHex(state);
+        if (blockedImg) {
+          showToast(t("toast_untrusted_img"));
+        } else if (expectedDigest && expectedDigest !== actualDigest) {
+          showToast(t("toast_json_tampered"));
+        } else {
+          showToast(t("toast_json_imported"));
+        }
       } catch (_) {
         showToast(t("toast_json_invalid"));
       }
@@ -877,6 +1359,8 @@
   });
 
   document.getElementById("btn-print").addEventListener("click", async () => {
+    syncSignaturePrintMirrors();
+    renderPrintPhotos();
     await updateDigestAndPrintHeader();
     window.print();
   });
@@ -884,11 +1368,27 @@
   function renderAll() {
     applyI18n();
     renderFormFields();
+    renderTriStateChecklist();
     renderPhoto();
     renderPinsAndFindings();
     redrawSignatures();
     updateDigestAndPrintHeader();
   }
 
-  renderAll();
+  // Register offline PWA Service Worker (silent no-op on file://)
+  if ("serviceWorker" in navigator && /^https?:$/.test(window.location.protocol)) {
+    window.addEventListener("load", () => {
+      navigator.serviceWorker.register("./sw.js").catch(() => {});
+    });
+  }
+
+  // Async bootstrap from IndexedDB -> localStorage -> Demo
+  (async function bootstrap() {
+    const stored = (await loadFromIdb()) || loadFromLocalStorageFallback();
+    if (stored) {
+      const { state: norm } = normalizeState(stored);
+      if (norm) state = norm;
+    }
+    renderAll();
+  })();
 })();
