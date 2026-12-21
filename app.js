@@ -8,7 +8,8 @@
   const IDB_RECORD_KEY = "current";
   const SCHEMA_VERSION = "crp.v2";
 
-  const VIEWS = ["front", "back", "detail", "crate"];
+  const BASE_VIEWS = ["front", "back", "detail", "crate"];
+  const MAX_TOTAL_VIEWS = 12;
   const CATEGORIES = ["abrasion", "structural", "deformation", "surface", "mounting", "media"];
   const CAT_CODE = {
     abrasion: "A",
@@ -54,7 +55,10 @@
       sum_new_outgoing: "Neu bei Ausgang",
       sec_photo: "1. Werkfotos & Befund-Marker",
       photo_hint: "Ins Bild tippen, um Marker zu setzen. Marker lassen sich präzise verschieben.",
-      btn_upload_photo: "Foto laden / Kamera",
+      btn_upload_photo: "Foto(s) laden / Kamera",
+      btn_upload_photo_inline: "Foto(s) laden / ersetzen",
+      btn_remove_photo: "Foto entfernen",
+      btn_add_view: "+ Ansicht",
       btn_undo_pin: "Rückgängig",
       btn_clear_pins: "Marker leeren",
       view_front: "Vorderseite",
@@ -69,6 +73,7 @@
       cat_mounting: "Rahmen / Montage",
       cat_media: "Technik / Hinweis",
       photo_empty_title: "Kein Foto für diese Ansicht geladen",
+      photo_drop_hint: "Ein oder mehrere Fotos hierher ziehen oder auswählen",
       sec_findings: "Dokumentierte Befunde",
       findings_coords_note: "Koordinaten relativ (%), druck- & s/w-stabil",
       findings_empty: "Keine Auffälligkeiten markiert. Ins Werkfoto tippen, um einen Befund zu dokumentieren.",
@@ -111,6 +116,8 @@
       note_placeholder: "Befund beschreiben (z. B. Kantenabrieb 4 mm unten links)…",
       confirm_new: "Aktuelles Protokoll verwerfen und ein leeres Formular öffnen?",
       confirm_clear_pins: "Alle Marker in der aktuellen Ansicht entfernen?",
+      confirm_remove_photo: "Foto (und ggf. Marker) in dieser Ansicht entfernen?",
+      prompt_view_name: "Name der zusätzlichen Ansicht (z. B. Detail 2, Rückseite Etikett, Sockel):",
       toast_demo_loaded: "Demo-Akte geladen",
       toast_new_created: "Leeres Protokoll angelegt",
       toast_json_exported: "JSON-Archiv mit SHA-256 gespeichert",
@@ -118,6 +125,7 @@
       toast_json_tampered: "Protokoll geladen — Hinweis: Inhalt weicht von Export-Prüfsumme ab",
       toast_json_invalid: "Ungültige JSON-Protokolldatei",
       toast_photo_loaded: "Foto lokal komprimiert & eingebettet",
+      toast_photos_loaded_multi: "Fotos lokal komprimiert & auf Ansichten verteilt",
       toast_untrusted_img: "Unsicheres Bildformat beim Import blockiert"
     },
     en: {
@@ -145,7 +153,10 @@
       sum_new_outgoing: "New at Outgoing",
       sec_photo: "1. Artwork Photos & Condition Markers",
       photo_hint: "Click or tap image to place a marker. Drag markers to fine-tune position.",
-      btn_upload_photo: "Load Photo / Camera",
+      btn_upload_photo: "Load Photo(s) / Camera",
+      btn_upload_photo_inline: "Load / replace photo(s)",
+      btn_remove_photo: "Remove photo",
+      btn_add_view: "+ View",
       btn_undo_pin: "Undo",
       btn_clear_pins: "Clear Markers",
       view_front: "Front",
@@ -160,6 +171,7 @@
       cat_mounting: "Frame / Mounting",
       cat_media: "Media / Note",
       photo_empty_title: "No photo loaded for this view",
+      photo_drop_hint: "Drop one or multiple photos here, or select files",
       sec_findings: "Documented Findings",
       findings_coords_note: "Relative coordinates (%), print & B/W safe",
       findings_empty: "No findings marked yet. Click or tap the artwork photo to document a finding.",
@@ -202,6 +214,8 @@
       note_placeholder: "Describe finding (e.g. 4 mm edge abrasion lower left)…",
       confirm_new: "Discard current report and open a blank sheet?",
       confirm_clear_pins: "Remove all markers on the current view?",
+      confirm_remove_photo: "Remove photo (and markers, if any) in this view?",
+      prompt_view_name: "Name of additional view (e.g. Detail 2, Verso Label, Plinth):",
       toast_demo_loaded: "Demo record loaded",
       toast_new_created: "Blank report created",
       toast_json_exported: "JSON archive with SHA-256 saved",
@@ -209,6 +223,7 @@
       toast_json_tampered: "Report loaded — note: content differs from export checksum",
       toast_json_invalid: "Invalid condition report JSON file",
       toast_photo_loaded: "Photo compressed & embedded locally",
+      toast_photos_loaded_multi: "Photos compressed & assigned across views",
       toast_untrusted_img: "Blocked untrusted image format on import"
     }
   };
@@ -312,6 +327,7 @@
       customChecks: [
         { id: "cust_1", label: "Baumwoll-/Nitrilhandschuhe & Saugnapf beim Verglasen genutzt", status: "ok" }
       ],
+      customViews: [],
       photos: {
         front: BUILTIN_DEMO_PHOTO,
         back: "",
@@ -380,6 +396,7 @@
       },
       checks: defaultTriChecks(false),
       customChecks: [],
+      customViews: [],
       photos: { front: "", back: "", detail: "", crate: "" },
       pins: [],
       signatures: { registrar: "", handler: "" }
@@ -392,15 +409,41 @@
     return "na";
   }
 
+  function getAllViews(st = state) {
+    const base = BASE_VIEWS.map((id) => ({ id, label: null, custom: false }));
+    const extra = Array.isArray(st.customViews)
+      ? st.customViews.map((v) => ({ id: v.id, label: v.label, custom: true }))
+      : [];
+    return [...base, ...extra];
+  }
+
+  function viewDisplayName(viewId, st = state) {
+    if (BASE_VIEWS.includes(viewId)) return t("view_" + viewId);
+    const hit = (st.customViews || []).find((v) => v.id === viewId);
+    return hit ? hit.label : viewId;
+  }
+
   function normalizeState(raw) {
     if (!raw || typeof raw !== "object") return { state: null, blockedImg: false };
     let blockedImg = false;
     const base = createBlankState(raw.lang === "en" ? "en" : "de");
 
+    const customViews = Array.isArray(raw.customViews)
+      ? raw.customViews
+          .filter((v) => v && typeof v.id === "string" && v.id && !BASE_VIEWS.includes(v.id))
+          .slice(0, MAX_TOTAL_VIEWS - BASE_VIEWS.length)
+          .map((v, idx) => ({
+            id: v.id.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 32) || `view_${idx + 1}`,
+            label: String(v.label || `Detail ${idx + 2}`).trim().slice(0, 40)
+          }))
+      : [];
+    const validViewIds = [...BASE_VIEWS, ...customViews.map((v) => v.id)];
+
     // Migrate v1 single photoDataUrl -> v2 photos.front
     const photos = { front: "", back: "", detail: "", crate: "" };
+    customViews.forEach((v) => { photos[v.id] = ""; });
     if (raw.photos && typeof raw.photos === "object") {
-      VIEWS.forEach((v) => {
+      validViewIds.forEach((v) => {
         const val = raw.photos[v];
         if (typeof val === "string" && val) {
           const clean = sanitizeImageDataUrl(val);
@@ -449,18 +492,19 @@
       overallCondition: ["stable", "caution", "conservator"].includes(raw.overallCondition)
         ? raw.overallCondition
         : "stable",
-      activeView: VIEWS.includes(raw.activeView) ? raw.activeView : "front",
+      activeView: validViewIds.includes(raw.activeView) ? raw.activeView : "front",
       activeCategory: CATEGORIES.includes(raw.activeCategory) ? raw.activeCategory : "abrasion",
       meta: { ...base.meta, ...(raw.meta && typeof raw.meta === "object" ? raw.meta : {}) },
       checks,
       customChecks,
+      customViews,
       photos,
       pins: Array.isArray(raw.pins)
         ? raw.pins
             .filter((p) => p && typeof p.x === "number" && typeof p.y === "number")
             .map((p, idx) => ({
               id: typeof p.id === "string" && p.id ? p.id : `pin_${Date.now()}_${idx}`,
-              view: VIEWS.includes(p.view) ? p.view : "front",
+              view: validViewIds.includes(p.view) ? p.view : "front",
               x: clamp(p.x, 1, 99),
               y: clamp(p.y, 1, 99),
               category: CATEGORIES.includes(p.category) ? p.category : "abrasion",
@@ -530,10 +574,14 @@
 
   // --- DOM refs ---
   const el = {
+    viewTabs: document.getElementById("view-tabs"),
+    photoStage: document.getElementById("photo-stage"),
     photoFrame: document.getElementById("photo-frame"),
     artworkImg: document.getElementById("artwork-img"),
     pinLayer: document.getElementById("pin-layer"),
     photoEmpty: document.getElementById("photo-empty"),
+    activeViewLabel: document.getElementById("active-view-label"),
+    btnRemovePhoto: document.getElementById("btn-remove-photo"),
     printPhotos: document.getElementById("print-photos"),
     findingsList: document.getElementById("findings-list"),
     findingsEmpty: document.getElementById("findings-empty"),
@@ -584,8 +632,9 @@
       meta: payloadObj.meta,
       checks: payloadObj.checks,
       customChecks: payloadObj.customChecks,
+      customViews: payloadObj.customViews || [],
       pins: payloadObj.pins,
-      photoLens: VIEWS.map((v) => (payloadObj.photos && payloadObj.photos[v] ? payloadObj.photos[v].length : 0)),
+      photoLens: getAllViews(payloadObj).map((v) => (payloadObj.photos && payloadObj.photos[v.id] ? payloadObj.photos[v.id].length : 0)),
       sigLens: [
         (payloadObj.signatures && payloadObj.signatures.registrar ? payloadObj.signatures.registrar.length : 0),
         (payloadObj.signatures && payloadObj.signatures.handler ? payloadObj.signatures.handler.length : 0)
@@ -688,18 +737,79 @@
     document.querySelectorAll("[data-cat]").forEach((btn) => {
       btn.classList.toggle("is-active", btn.getAttribute("data-cat") === state.activeCategory);
     });
-    document.querySelectorAll("[data-view]").forEach((btn) => {
-      const v = btn.getAttribute("data-view");
-      btn.classList.toggle("is-active", v === state.activeView);
-      btn.classList.toggle("has-photo", Boolean(state.photos[v]));
-    });
-    VIEWS.forEach((v) => {
-      const badge = document.querySelector(`[data-view-badge="${v}"]`);
-      if (badge) {
-        badge.textContent = String(state.pins.filter((p) => p.view === v).length);
-      }
-    });
+    renderViewTabs();
     el.btnUndoPin.disabled = pinHistoryStack.length === 0;
+  }
+
+  function renderViewTabs() {
+    el.viewTabs.innerHTML = "";
+    const allViews = getAllViews();
+    allViews.forEach((v) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = `view-tab${v.id === state.activeView ? " is-active" : ""}${state.photos[v.id] ? " has-photo" : ""}`;
+      btn.setAttribute("role", "tab");
+      btn.dataset.view = v.id;
+
+      const labelSpan = document.createElement("span");
+      labelSpan.textContent = viewDisplayName(v.id);
+
+      const countSpan = document.createElement("span");
+      countSpan.className = "view-count mono";
+      countSpan.textContent = String(state.pins.filter((p) => p.view === v.id).length);
+
+      btn.append(labelSpan, countSpan);
+
+      if (v.custom) {
+        const del = document.createElement("span");
+        del.className = "view-tab-del";
+        del.textContent = "×";
+        del.title = "Remove view";
+        del.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          const hasContent = Boolean(state.photos[v.id]) || state.pins.some((p) => p.view === v.id);
+          if (hasContent && !window.confirm(t("confirm_remove_photo"))) return;
+          state.customViews = (state.customViews || []).filter((cv) => cv.id !== v.id);
+          delete state.photos[v.id];
+          state.pins = state.pins.filter((p) => p.view !== v.id);
+          if (state.activeView === v.id) state.activeView = "front";
+          persistState();
+          renderAll();
+        });
+        btn.appendChild(del);
+      }
+
+      btn.addEventListener("click", () => {
+        state.activeView = v.id;
+        persistState();
+        renderFormFields();
+        renderPhoto();
+        renderPinsAndFindings();
+      });
+      el.viewTabs.appendChild(btn);
+    });
+
+    if (allViews.length < MAX_TOTAL_VIEWS) {
+      const addBtn = document.createElement("button");
+      addBtn.type = "button";
+      addBtn.className = "view-tab view-tab-add";
+      addBtn.textContent = t("btn_add_view");
+      addBtn.addEventListener("click", () => {
+        const nextNum = (state.customViews || []).length + 2;
+        const proposed = `Detail ${nextNum}`;
+        const name = window.prompt(t("prompt_view_name"), proposed);
+        if (name === null) return;
+        const cleanLabel = (name.trim() || proposed).slice(0, 40);
+        const newId = `view_${Date.now().toString(36)}`;
+        state.customViews = state.customViews || [];
+        state.customViews.push({ id: newId, label: cleanLabel });
+        state.photos[newId] = "";
+        state.activeView = newId;
+        persistState();
+        renderAll();
+      });
+      el.viewTabs.appendChild(addBtn);
+    }
   }
 
   function renderTriStateChecklist() {
@@ -775,6 +885,9 @@
     const hasPhoto = Boolean(src);
     el.photoFrame.hidden = !hasPhoto;
     el.photoEmpty.hidden = hasPhoto;
+    el.btnRemovePhoto.hidden = !hasPhoto;
+    const populatedCount = getAllViews().filter((v) => Boolean(state.photos[v.id])).length;
+    el.activeViewLabel.textContent = `${viewDisplayName(state.activeView)} (${populatedCount} ${populatedCount === 1 ? "Foto" : "Fotos"})`;
     if (hasPhoto && el.artworkImg.src !== src) {
       el.artworkImg.src = src;
     }
@@ -783,7 +896,8 @@
   function renderPrintPhotos() {
     el.printPhotos.innerHTML = "";
     const globalIdxMap = new Map(state.pins.map((p, idx) => [p.id, idx + 1]));
-    VIEWS.forEach((v) => {
+    getAllViews().forEach((vObj) => {
+      const v = vObj.id;
       const src = state.photos[v];
       if (!src) return;
       const card = document.createElement("div");
@@ -791,7 +905,7 @@
 
       const cap = document.createElement("div");
       cap.className = "print-photo-caption";
-      cap.textContent = t("view_" + v);
+      cap.textContent = viewDisplayName(v);
 
       const frame = document.createElement("div");
       frame.className = "photo-frame";
@@ -872,7 +986,7 @@
 
       const viewTag = document.createElement("span");
       viewTag.className = "phase-tag";
-      viewTag.textContent = `${t("view_" + pin.view)} · ${CAT_CODE[pin.category]}`;
+      viewTag.textContent = `${viewDisplayName(pin.view)} · ${CAT_CODE[pin.category]}`;
 
       const sel = document.createElement("select");
       sel.className = "finding-cat-select";
@@ -1080,21 +1194,71 @@
     });
   }
 
-  el.inputPhoto.addEventListener("change", async (ev) => {
-    const file = ev.target.files && ev.target.files[0];
-    ev.target.value = "";
-    if (!file) return;
+  async function handlePhotoFiles(fileList) {
+    const files = Array.from(fileList || []).filter((f) => f && f.type && f.type.startsWith("image/"));
+    if (!files.length) return;
     try {
-      const dataUrl = await compressPhotoFile(file);
-      state.photos[state.activeView] = dataUrl;
+      let loaded = 0;
+      for (let i = 0; i < files.length; i++) {
+        const dataUrl = await compressPhotoFile(files[i]);
+        let targetViewId = state.activeView;
+        if (i > 0) {
+          // Put additional selected photos into the next empty view, or create a new Detail view automatically
+          const allViews = getAllViews();
+          const nextEmpty = allViews.find((v) => v.id !== state.activeView && !state.photos[v.id]);
+          if (nextEmpty) {
+            targetViewId = nextEmpty.id;
+          } else if (allViews.length < MAX_TOTAL_VIEWS) {
+            const nextNum = (state.customViews || []).length + 2;
+            const newId = `view_${Date.now().toString(36)}_${i}`;
+            state.customViews = state.customViews || [];
+            state.customViews.push({ id: newId, label: `Detail ${nextNum}` });
+            targetViewId = newId;
+          } else {
+            break;
+          }
+        }
+        state.photos[targetViewId] = dataUrl;
+        loaded++;
+      }
       await persistState();
-      renderFormFields();
-      renderPhoto();
-      renderPrintPhotos();
-      showToast(t("toast_photo_loaded"));
+      renderAll();
+      showToast(loaded > 1 ? `${loaded} ${t("toast_photos_loaded_multi")}` : t("toast_photo_loaded"));
     } catch (_) {
       showToast("Error loading image");
     }
+  }
+
+  el.inputPhoto.addEventListener("change", async (ev) => {
+    const files = ev.target.files;
+    await handlePhotoFiles(files);
+    ev.target.value = "";
+  });
+
+  // Drag & Drop 1 or multiple photos directly onto the photo stage
+  el.photoStage.addEventListener("dragover", (ev) => {
+    ev.preventDefault();
+    el.photoStage.classList.add("is-dragover");
+  });
+  el.photoStage.addEventListener("dragleave", () => {
+    el.photoStage.classList.remove("is-dragover");
+  });
+  el.photoStage.addEventListener("drop", async (ev) => {
+    ev.preventDefault();
+    el.photoStage.classList.remove("is-dragover");
+    if (ev.dataTransfer && ev.dataTransfer.files && ev.dataTransfer.files.length) {
+      await handlePhotoFiles(ev.dataTransfer.files);
+    }
+  });
+
+  el.btnRemovePhoto.addEventListener("click", () => {
+    if (!state.photos[state.activeView]) return;
+    const viewPins = state.pins.filter((p) => p.view === state.activeView);
+    if (viewPins.length && !window.confirm(t("confirm_remove_photo"))) return;
+    state.photos[state.activeView] = "";
+    state.pins = state.pins.filter((p) => p.view !== state.activeView);
+    persistState();
+    renderAll();
   });
 
   // --- HiDPI Signature Pads + Print-Safe <img> Mirrors (fixes blank <canvas> in Firefox/Safari PDF print!) ---
@@ -1227,16 +1391,6 @@
       state.overallCondition = btn.getAttribute("data-overall");
       persistState();
       renderAll();
-    });
-  });
-
-  document.querySelectorAll("[data-view]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      state.activeView = btn.getAttribute("data-view");
-      persistState();
-      renderFormFields();
-      renderPhoto();
-      renderPinsAndFindings();
     });
   });
 

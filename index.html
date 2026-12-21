@@ -105,32 +105,13 @@
             <p class="hint no-print" data-i18n="photo_hint">Ins Bild tippen, um Marker zu setzen. Marker lassen sich präzise verschieben.</p>
           </div>
           <div class="photo-actions no-print">
-            <label class="btn btn-sm" for="input-photo" data-i18n="btn_upload_photo">Foto laden / Kamera</label>
-            <input type="file" id="input-photo" accept="image/*" capture="environment" hidden>
             <button type="button" class="btn btn-sm" id="btn-undo-pin" data-i18n="btn_undo_pin" disabled>Rückgängig</button>
             <button type="button" class="btn btn-sm" id="btn-clear-pins" data-i18n="btn_clear_pins">Marker leeren</button>
           </div>
         </div>
 
-        <!-- Multi-view selector (Front / Back / Detail / Crate) -->
-        <div class="view-tabs no-print" id="view-tabs" role="tablist" aria-label="Artwork Views">
-          <button type="button" class="view-tab is-active" role="tab" data-view="front">
-            <span data-i18n="view_front">Vorderseite</span>
-            <span class="view-count mono" data-view-badge="front">0</span>
-          </button>
-          <button type="button" class="view-tab" role="tab" data-view="back">
-            <span data-i18n="view_back">Rückseite</span>
-            <span class="view-count mono" data-view-badge="back">0</span>
-          </button>
-          <button type="button" class="view-tab" role="tab" data-view="detail">
-            <span data-i18n="view_detail">Detail</span>
-            <span class="view-count mono" data-view-badge="detail">0</span>
-          </button>
-          <button type="button" class="view-tab" role="tab" data-view="crate">
-            <span data-i18n="view_crate">Kiste / Verpackung</span>
-            <span class="view-count mono" data-view-badge="crate">0</span>
-          </button>
-        </div>
+        <!-- Dynamic multi-view selector (Front / Back / Detail / Crate + custom views) -->
+        <div class="view-tabs no-print" id="view-tabs" role="tablist" aria-label="Artwork Views"></div>
 
         <div class="category-bar no-print" id="category-bar" role="group" aria-label="Marker Category">
           <span class="cat-prefix" data-i18n="active_cat">Befund-Typ:</span>
@@ -142,7 +123,7 @@
           <button type="button" class="cat-chip" data-cat="media"><span class="dot dot-media"></span><span class="mono">H</span> <span data-i18n="cat_media">Technik / Hinweis</span></button>
         </div>
 
-        <!-- Interactive screen photo stage -->
+        <!-- Interactive screen photo stage (supports drag & drop + multi-file upload) -->
         <div class="photo-stage no-print" id="photo-stage" tabindex="0" aria-label="Artwork photo annotation canvas">
           <div class="photo-frame" id="photo-frame">
             <img id="artwork-img" alt="Artwork documentation photo" draggable="false">
@@ -150,7 +131,18 @@
           </div>
           <div class="photo-empty" id="photo-empty" hidden>
             <p data-i18n="photo_empty_title">Kein Foto für diese Ansicht geladen</p>
-            <label class="btn" for="input-photo" data-i18n="btn_upload_photo">Foto laden / Kamera</label>
+            <p class="hint" data-i18n="photo_drop_hint">Ein oder mehrere Fotos hierher ziehen oder auswählen</p>
+            <label class="btn" for="input-photo" data-i18n="btn_upload_photo">Foto(s) laden / Kamera</label>
+          </div>
+        </div>
+
+        <!-- Clean photo footer bar directly attached to the image -->
+        <div class="photo-bar no-print" id="photo-bar">
+          <span class="hint mono" id="active-view-label">—</span>
+          <div class="photo-bar-actions">
+            <label class="link-btn" for="input-photo" data-i18n="btn_upload_photo_inline">Foto(s) laden / ersetzen</label>
+            <input type="file" id="input-photo" accept="image/*" multiple hidden>
+            <button type="button" class="link-btn link-danger" id="btn-remove-photo" data-i18n="btn_remove_photo" hidden>Foto entfernen</button>
           </div>
         </div>
 
