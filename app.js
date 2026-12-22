@@ -1536,13 +1536,22 @@
     });
   }
 
-  // Async bootstrap from IndexedDB -> localStorage -> Demo
-  (async function bootstrap() {
-    const stored = (await loadFromIdb()) || loadFromLocalStorageFallback();
+  // Instant synchronous first paint (zero blank flash on load), then hydrate from IndexedDB if saved
+  const fallbackStored = loadFromLocalStorageFallback();
+  if (fallbackStored) {
+    const { state: normFb } = normalizeState(fallbackStored);
+    if (normFb) state = normFb;
+  }
+  renderAll();
+
+  (async function hydrateFromIdb() {
+    const stored = await loadFromIdb();
     if (stored) {
       const { state: norm } = normalizeState(stored);
-      if (norm) state = norm;
+      if (norm) {
+        state = norm;
+        renderAll();
+      }
     }
-    renderAll();
   })();
 })();
