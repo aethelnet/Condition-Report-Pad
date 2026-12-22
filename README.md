@@ -25,3 +25,7 @@ Ein leichtgewichtiges, **100 % lokal laufendes Offline-Werkzeug** für Zustandsb
 ```bash
 python3 -m http.server 8799
 ```
+
+## Lizenz
+[MIT License](LICENSE) — frei nutzbar, quelloffen, ohne Gewährleistung (*„AS IS“*).
+
