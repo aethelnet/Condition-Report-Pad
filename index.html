@@ -25,6 +25,7 @@
         <button type="button" class="seg-btn" data-lang="en">EN</button>
       </div>
 
+      <button type="button" class="btn" id="btn-cases" aria-expanded="false"><span data-i18n="btn_cases">Akten</span> (<span class="mono" id="cases-count">1</span>)</button>
       <button type="button" class="btn" id="btn-demo" data-i18n="btn_demo">Demo</button>
       <button type="button" class="btn" id="btn-new" data-i18n="btn_new">Neu</button>
       <label class="btn" for="input-import-json" data-i18n="btn_import">JSON laden</label>
@@ -44,6 +45,25 @@
       <span id="digest-display">SHA-256: —</span>
     </div>
   </div>
+
+  <!-- Collapsible Local Cases List (IndexedDB multi-record binder; hidden until opened) -->
+  <section class="cases-drawer no-print" id="cases-drawer" hidden aria-label="Lokale Akten-Liste">
+    <div class="cases-inner">
+      <div class="cases-head">
+        <div>
+          <strong data-i18n="cases_title">Lokale Akten-Liste</strong>
+          <span class="hint" data-i18n="cases_hint">Alle Werke bleiben lokal im Browser (IndexedDB). Wechsel mit 1 Klick, ohne Datenverlust.</span>
+        </div>
+        <div class="cases-head-actions">
+          <input type="search" class="input input-sm cases-search" id="input-cases-filter" data-i18n-placeholder="ph_cases_filter" placeholder="Werk-ID, Künstler*in, Titel…">
+          <button type="button" class="btn btn-sm" id="btn-cases-new" data-i18n="btn_cases_new">+ Neue Akte</button>
+          <button type="button" class="btn btn-sm" id="btn-cases-export-all" data-i18n="btn_cases_export_all">Alle sichern (JSON)</button>
+          <button type="button" class="btn btn-sm" id="btn-cases-close" aria-label="Schließen">×</button>
+        </div>
+      </div>
+      <div class="cases-grid" id="cases-list"></div>
+    </div>
+  </section>
 
   <main class="sheet" id="report-sheet">
     <!-- Print-only formal masthead -->

@@ -4,9 +4,13 @@
   const STORAGE_KEY = "crp.state.v2";
   const LEGACY_STORAGE_KEY = "crp.state.v1";
   const IDB_NAME = "crp_offline_store";
+  const IDB_VERSION = 2;
   const IDB_STORE = "reports";
+  const IDB_CASES_STORE = "cases";
   const IDB_RECORD_KEY = "current";
+  const IDB_ACTIVE_KEY = "activeReportId";
   const SCHEMA_VERSION = "crp.v3";
+  const BUNDLE_SCHEMA_VERSION = "crp.bundle.v1";
 
   const BASE_VIEWS = ["front", "back", "detail", "crate"];
   const MAX_TOTAL_VIEWS = 12;
@@ -34,6 +38,21 @@
   const I18N = {
     de: {
       subtitle: "Lokal im Browser · Offline-fähig · Keine Cloud",
+      btn_cases: "Akten",
+      cases_title: "Lokale Akten-Liste",
+      cases_hint: "Alle Werke bleiben lokal im Browser (IndexedDB). Wechsel mit 1 Klick, ohne Datenverlust.",
+      ph_cases_filter: "Werk-ID, Künstler*in, Titel…",
+      btn_cases_new: "+ Neue Akte",
+      btn_cases_export_all: "Alle sichern (JSON)",
+      case_duplicate: "Duplizieren",
+      case_delete: "Entfernen",
+      case_untitled: "Unbenanntes Werk",
+      confirm_delete_case: "Diese Akte dauerhaft aus der lokalen Browser-Liste entfernen?",
+      toast_case_created: "Neue leere Akte angelegt (bisherige Akten bleiben gespeichert)",
+      toast_case_duplicated: "Akte dupliziert",
+      toast_case_deleted: "Akte aus lokaler Liste entfernt",
+      toast_bundle_exported: "Sammel-Archiv aller Akten gespeichert",
+      toast_bundle_imported: "Akten aus Sammel-Archiv geladen",
       btn_demo: "Demo",
       btn_new: "Neu",
       btn_import: "JSON laden",
@@ -157,6 +176,21 @@
     },
     en: {
       subtitle: "Local in browser · Offline PWA · Zero cloud",
+      btn_cases: "Records",
+      cases_title: "Local Case Binder",
+      cases_hint: "All artworks stay locally in your browser (IndexedDB). Switch in 1 click without losing work.",
+      ph_cases_filter: "Work ID, artist, title…",
+      btn_cases_new: "+ New Record",
+      btn_cases_export_all: "Export All (JSON)",
+      case_duplicate: "Duplicate",
+      case_delete: "Delete",
+      case_untitled: "Untitled Artwork",
+      confirm_delete_case: "Permanently remove this record from your local browser binder?",
+      toast_case_created: "New blank record created (previous records remain saved)",
+      toast_case_duplicated: "Record duplicated",
+      toast_case_deleted: "Record removed from local binder",
+      toast_bundle_exported: "Exported full local binder archive",
+      toast_bundle_imported: "Records loaded from archive bundle",
       btn_demo: "Demo",
       btn_new: "New",
       btn_import: "Load JSON",
@@ -374,9 +408,15 @@
     return cpType === "outgoing" || cpType === "return" ? "outgoing" : "incoming";
   }
 
+  function newReportId() {
+    return `crp_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+  }
+
   function createDemoState(lang = "de") {
     return {
       schemaVersion: SCHEMA_VERSION,
+      reportId: "demo_bb14_042",
+      updatedAt: new Date().toISOString(),
       lang,
       phase: "incoming",
       activeCheckpointId: "cp_3",
@@ -481,6 +521,8 @@
   function createBlankState(lang = "de") {
     return {
       schemaVersion: SCHEMA_VERSION,
+      reportId: newReportId(),
+      updatedAt: new Date().toISOString(),
       lang,
       phase: "incoming",
       activeCheckpointId: "cp_1",
@@ -660,6 +702,14 @@
 
     const merged = {
       schemaVersion: SCHEMA_VERSION,
+      reportId:
+        typeof raw.reportId === "string" && raw.reportId.trim()
+          ? raw.reportId.trim().slice(0, 64)
+          : newReportId(),
+      updatedAt:
+        typeof raw.updatedAt === "string" && raw.updatedAt
+          ? raw.updatedAt
+          : new Date().toISOString(),
       lang: raw.lang === "en" ? "en" : "de",
       phase: checkpointPhaseCompat(activeCp.type),
       activeCheckpointId,
@@ -699,41 +749,65 @@
     return { state: merged, blockedImg };
   }
 
-  // --- IndexedDB Offline Store (avoids 5 MB localStorage ceiling with 4 photos) ---
+  // --- IndexedDB Offline Multi-Case Store (v2: `cases` store + automatic v1 migration) ---
   function openIdb() {
     return new Promise((resolve, reject) => {
       if (!("indexedDB" in window)) return reject(new Error("no idb"));
-      const req = indexedDB.open(IDB_NAME, 1);
+      const req = indexedDB.open(IDB_NAME, IDB_VERSION);
       req.onupgradeneeded = () => {
         const db = req.result;
         if (!db.objectStoreNames.contains(IDB_STORE)) db.createObjectStore(IDB_STORE);
+        if (!db.objectStoreNames.contains(IDB_CASES_STORE)) {
+          db.createObjectStore(IDB_CASES_STORE, { keyPath: "reportId" });
+        }
       };
       req.onsuccess = () => resolve(req.result);
       req.onerror = () => reject(req.error || new Error("idb open fail"));
     });
   }
 
-  async function saveToIdb(obj) {
+  async function saveCaseToIdb(obj) {
     const db = await openIdb();
     return new Promise((resolve, reject) => {
-      const tx = db.transaction(IDB_STORE, "readwrite");
+      const tx = db.transaction([IDB_CASES_STORE, IDB_STORE], "readwrite");
+      tx.objectStore(IDB_CASES_STORE).put(obj);
+      tx.objectStore(IDB_STORE).put(obj.reportId, IDB_ACTIVE_KEY);
       tx.objectStore(IDB_STORE).put(obj, IDB_RECORD_KEY);
       tx.oncomplete = () => { db.close(); resolve(); };
       tx.onerror = () => { db.close(); reject(tx.error); };
     });
   }
 
-  async function loadFromIdb() {
+  async function deleteCaseFromIdb(reportId) {
+    const db = await openIdb();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction([IDB_CASES_STORE], "readwrite");
+      tx.objectStore(IDB_CASES_STORE).delete(reportId);
+      tx.oncomplete = () => { db.close(); resolve(); };
+      tx.onerror = () => { db.close(); reject(tx.error); };
+    });
+  }
+
+  async function loadAllCasesFromIdb() {
     try {
       const db = await openIdb();
       return await new Promise((resolve) => {
-        const tx = db.transaction(IDB_STORE, "readonly");
-        const req = tx.objectStore(IDB_STORE).get(IDB_RECORD_KEY);
-        req.onsuccess = () => { db.close(); resolve(req.result || null); };
-        req.onerror = () => { db.close(); resolve(null); };
+        const tx = db.transaction([IDB_CASES_STORE, IDB_STORE], "readonly");
+        const reqAll = tx.objectStore(IDB_CASES_STORE).getAll();
+        const reqActive = tx.objectStore(IDB_STORE).get(IDB_ACTIVE_KEY);
+        const reqLegacy = tx.objectStore(IDB_STORE).get(IDB_RECORD_KEY);
+        tx.oncomplete = () => {
+          db.close();
+          resolve({
+            cases: Array.isArray(reqAll.result) ? reqAll.result : [],
+            activeId: typeof reqActive.result === "string" ? reqActive.result : "",
+            legacy: reqLegacy.result || null
+          });
+        };
+        tx.onerror = () => { db.close(); resolve({ cases: [], activeId: "", legacy: null }); };
       });
     } catch (_) {
-      return null;
+      return { cases: [], activeId: "", legacy: null };
     }
   }
 
@@ -749,6 +823,8 @@
 
   // --- State ---
   let state = createDemoState("de");
+  const casesMap = new Map([[state.reportId, state]]);
+  let casesFilterQuery = "";
   let selectedPinId = null;
   let lastImportedDigest = null; // When loaded from JSON, tracks export digest for tamper verification
   let pinHistoryStack = [];
@@ -756,6 +832,14 @@
 
   // --- DOM refs ---
   const el = {
+    btnCases: document.getElementById("btn-cases"),
+    casesCount: document.getElementById("cases-count"),
+    casesDrawer: document.getElementById("cases-drawer"),
+    casesList: document.getElementById("cases-list"),
+    inputCasesFilter: document.getElementById("input-cases-filter"),
+    btnCasesNew: document.getElementById("btn-cases-new"),
+    btnCasesExportAll: document.getElementById("btn-cases-export-all"),
+    btnCasesClose: document.getElementById("btn-cases-close"),
     checkpointBar: document.getElementById("checkpoint-bar"),
     custodyList: document.getElementById("custody-list"),
     custodyEditor: document.getElementById("custody-editor"),
@@ -873,9 +957,12 @@
     const stamp = [now.getHours(), now.getMinutes(), now.getSeconds()]
       .map((n) => String(n).padStart(2, "0"))
       .join(":");
+    state.updatedAt = now.toISOString();
+    casesMap.set(state.reportId, state);
+    renderCasesList();
     let savedWhere = "IndexedDB";
     try {
-      await saveToIdb(state);
+      await saveCaseToIdb(state);
     } catch (_) {
       savedWhere = "localStorage";
       try {
@@ -888,6 +975,141 @@
     }
     el.autosaveStatus.textContent = `${t("status_saved_at")} ${stamp} (${savedWhere})`;
     await updateDigestAndPrintHeader();
+  }
+
+  function renderCasesList() {
+    const all = Array.from(casesMap.values()).sort((a, b) =>
+      String(b.updatedAt || "").localeCompare(String(a.updatedAt || ""))
+    );
+    if (el.casesCount) el.casesCount.textContent = String(all.length);
+    if (!el.casesList) return;
+    el.casesList.innerHTML = "";
+    const q = (casesFilterQuery || "").trim().toLowerCase();
+    const filtered = q
+      ? all.filter((rec) => {
+          const hay = [
+            rec.meta && rec.meta.workId,
+            rec.meta && rec.meta.artist,
+            rec.meta && rec.meta.title,
+            rec.meta && rec.meta.venue,
+            rec.meta && rec.meta.lender
+          ]
+            .filter(Boolean)
+            .join(" ")
+            .toLowerCase();
+          return hay.includes(q);
+        })
+      : all;
+
+    filtered.forEach((rec) => {
+      const isCurrent = rec.reportId === state.reportId;
+      const item = document.createElement("div");
+      item.className = `case-item${isCurrent ? " is-active" : ""}`;
+      item.addEventListener("click", () => {
+        if (rec.reportId === state.reportId) {
+          toggleCasesDrawer(false);
+          return;
+        }
+        state = rec;
+        selectedPinId = null;
+        lastImportedDigest = null;
+        pinHistoryStack = [];
+        saveCaseToIdb(state).catch(() => {});
+        renderAll();
+        toggleCasesDrawer(false);
+      });
+
+      const top = document.createElement("div");
+      top.className = "case-top";
+      const idEl = document.createElement("span");
+      idEl.className = "case-id mono";
+      idEl.textContent = (rec.meta && rec.meta.workId) || "—";
+      const cp = getActiveCheckpoint(rec);
+      const cpIdx = cp ? getCheckpointIndex(cp.id, rec) + 1 : 1;
+      const cpTag = document.createElement("span");
+      cpTag.className = "custody-seal-tag";
+      cpTag.textContent = cp ? `#${cpIdx} ${t("cp_short_" + cp.type)}` : "—";
+      top.append(idEl, cpTag);
+
+      const titleEl = document.createElement("div");
+      titleEl.className = "case-title";
+      const label = [rec.meta && rec.meta.artist, rec.meta && rec.meta.title].filter(Boolean).join(" — ");
+      titleEl.textContent = label || t("case_untitled");
+
+      const metaEl = document.createElement("div");
+      metaEl.className = "case-meta";
+      const pinCnt = Array.isArray(rec.pins) ? rec.pins.length : 0;
+      const photoCnt = getAllViews(rec).filter((v) => Boolean(rec.photos && rec.photos[v.id])).length;
+      const dtStr = (cp && cp.date) || (rec.meta && rec.meta.dateIn) || "";
+      metaEl.textContent = [rec.meta && rec.meta.venue, dtStr, `${photoCnt} Foto(s) · ${pinCnt} Marker`].filter(Boolean).join(" · ");
+
+      const foot = document.createElement("div");
+      foot.className = "case-foot";
+      const upd = document.createElement("span");
+      upd.className = "hint mono";
+      upd.textContent = rec.updatedAt ? rec.updatedAt.slice(0, 16).replace("T", " ") : "";
+
+      const acts = document.createElement("div");
+      acts.className = "case-actions";
+
+      const dupBtn = document.createElement("button");
+      dupBtn.type = "button";
+      dupBtn.className = "link-btn";
+      dupBtn.textContent = t("case_duplicate");
+      dupBtn.addEventListener("click", async (ev) => {
+        ev.stopPropagation();
+        const clone = JSON.parse(JSON.stringify(rec));
+        clone.reportId = newReportId();
+        clone.updatedAt = new Date().toISOString();
+        if (clone.meta && clone.meta.workId) clone.meta.workId = `${clone.meta.workId}-Kopie`;
+        state = clone;
+        casesMap.set(state.reportId, state);
+        selectedPinId = null;
+        lastImportedDigest = null;
+        pinHistoryStack = [];
+        await persistState();
+        renderAll();
+        showToast(t("toast_case_duplicated"));
+      });
+      acts.appendChild(dupBtn);
+
+      if (all.length > 1) {
+        const delBtn = document.createElement("button");
+        delBtn.type = "button";
+        delBtn.className = "link-btn link-danger";
+        delBtn.textContent = t("case_delete");
+        delBtn.addEventListener("click", async (ev) => {
+          ev.stopPropagation();
+          if (!window.confirm(t("confirm_delete_case"))) return;
+          casesMap.delete(rec.reportId);
+          deleteCaseFromIdb(rec.reportId).catch(() => {});
+          if (state.reportId === rec.reportId) {
+            const nextRec = Array.from(casesMap.values())[0] || createBlankState(state.lang);
+            state = nextRec;
+            casesMap.set(state.reportId, state);
+            await saveCaseToIdb(state).catch(() => {});
+          }
+          selectedPinId = null;
+          lastImportedDigest = null;
+          pinHistoryStack = [];
+          renderAll();
+          showToast(t("toast_case_deleted"));
+        });
+        acts.appendChild(delBtn);
+      }
+
+      foot.append(upd, acts);
+      item.append(top, titleEl, metaEl, foot);
+      el.casesList.appendChild(item);
+    });
+  }
+
+  function toggleCasesDrawer(forceOpen) {
+    if (!el.casesDrawer) return;
+    const willOpen = typeof forceOpen === "boolean" ? forceOpen : el.casesDrawer.hidden;
+    el.casesDrawer.hidden = !willOpen;
+    if (el.btnCases) el.btnCases.setAttribute("aria-expanded", String(willOpen));
+    if (willOpen) renderCasesList();
   }
 
   async function updateDigestAndPrintHeader() {
@@ -1844,25 +2066,71 @@
     renderPinsAndFindings();
   });
 
-  document.getElementById("btn-demo").addEventListener("click", () => {
-    state = createDemoState(state.lang);
+  if (el.btnCases) {
+    el.btnCases.addEventListener("click", () => toggleCasesDrawer());
+  }
+  if (el.btnCasesClose) {
+    el.btnCasesClose.addEventListener("click", () => toggleCasesDrawer(false));
+  }
+  if (el.inputCasesFilter) {
+    el.inputCasesFilter.addEventListener("input", () => {
+      casesFilterQuery = el.inputCasesFilter.value || "";
+      renderCasesList();
+    });
+  }
+  async function createAndOpenBlankCase() {
+    casesMap.set(state.reportId, state);
+    await saveCaseToIdb(state).catch(() => {});
+    state = createBlankState(state.lang);
+    casesMap.set(state.reportId, state);
     selectedPinId = null;
     lastImportedDigest = null;
     pinHistoryStack = [];
-    persistState();
+    await persistState();
+    renderAll();
+    toggleCasesDrawer(false);
+    showToast(t("toast_case_created"));
+  }
+  if (el.btnCasesNew) {
+    el.btnCasesNew.addEventListener("click", () => createAndOpenBlankCase());
+  }
+  if (el.btnCasesExportAll) {
+    el.btnCasesExportAll.addEventListener("click", () => {
+      const records = Array.from(casesMap.values());
+      const bundle = {
+        schemaVersion: BUNDLE_SCHEMA_VERSION,
+        exportedAt: new Date().toISOString(),
+        count: records.length,
+        records
+      };
+      const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `condition-reports-bundle_${todayIso()}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      showToast(t("toast_bundle_exported"));
+    });
+  }
+
+  document.getElementById("btn-demo").addEventListener("click", async () => {
+    casesMap.set(state.reportId, state);
+    await saveCaseToIdb(state).catch(() => {});
+    state = createDemoState(state.lang);
+    casesMap.set(state.reportId, state);
+    selectedPinId = null;
+    lastImportedDigest = null;
+    pinHistoryStack = [];
+    await persistState();
     renderAll();
     showToast(t("toast_demo_loaded"));
   });
 
   document.getElementById("btn-new").addEventListener("click", () => {
-    if (!window.confirm(t("confirm_new"))) return;
-    state = createBlankState(state.lang);
-    selectedPinId = null;
-    lastImportedDigest = null;
-    pinHistoryStack = [];
-    persistState();
-    renderAll();
-    showToast(t("toast_new_created"));
+    createAndOpenBlankCase();
   });
 
   document.getElementById("btn-clear-pins").addEventListener("click", () => {
@@ -1908,9 +2176,34 @@
     reader.onload = async () => {
       try {
         const parsed = JSON.parse(String(reader.result || ""));
+        // Support multi-case bundle import (crp.bundle.v1)
+        if (parsed && parsed.schemaVersion === BUNDLE_SCHEMA_VERSION && Array.isArray(parsed.records)) {
+          let importedCount = 0;
+          let anyBlocked = false;
+          let lastRec = null;
+          for (const rawRec of parsed.records) {
+            const { state: normRec, blockedImg } = normalizeState(rawRec);
+            if (!normRec) continue;
+            if (blockedImg) anyBlocked = true;
+            casesMap.set(normRec.reportId, normRec);
+            await saveCaseToIdb(normRec).catch(() => {});
+            lastRec = normRec;
+            importedCount++;
+          }
+          if (!importedCount || !lastRec) throw new Error("empty bundle");
+          state = lastRec;
+          selectedPinId = null;
+          lastImportedDigest = null;
+          pinHistoryStack = [];
+          await persistState();
+          renderAll();
+          showToast(anyBlocked ? t("toast_untrusted_img") : `${importedCount} ${t("toast_bundle_imported")}`);
+          return;
+        }
         const { state: normalized, blockedImg } = normalizeState(parsed);
         if (!normalized) throw new Error("invalid");
         state = normalized;
+        casesMap.set(state.reportId, state);
         selectedPinId = null;
         pinHistoryStack = [];
         const expectedDigest = typeof parsed.integritySha256 === "string" ? parsed.integritySha256 : null;
@@ -1941,6 +2234,7 @@
 
   function renderAll() {
     applyI18n();
+    renderCasesList();
     renderFormFields();
     renderTriStateChecklist();
     renderPhoto();
@@ -1956,22 +2250,41 @@
     });
   }
 
-  // Instant synchronous first paint (zero blank flash on load), then hydrate from IndexedDB if saved
+  // Instant synchronous first paint (zero blank flash on load), then hydrate all local cases from IndexedDB
   const fallbackStored = loadFromLocalStorageFallback();
   if (fallbackStored) {
     const { state: normFb } = normalizeState(fallbackStored);
-    if (normFb) state = normFb;
+    if (normFb) {
+      state = normFb;
+      casesMap.clear();
+      casesMap.set(state.reportId, state);
+    }
   }
   renderAll();
 
   (async function hydrateFromIdb() {
-    const stored = await loadFromIdb();
-    if (stored) {
-      const { state: norm } = normalizeState(stored);
+    const { cases, activeId, legacy } = await loadAllCasesFromIdb();
+    let loadedAny = false;
+    if (cases.length) {
+      casesMap.clear();
+      cases.forEach((raw) => {
+        const { state: norm } = normalizeState(raw);
+        if (norm) casesMap.set(norm.reportId, norm);
+      });
+      if (casesMap.size) {
+        state = (activeId && casesMap.get(activeId)) || Array.from(casesMap.values())[0];
+        loadedAny = true;
+      }
+    } else if (legacy) {
+      const { state: norm } = normalizeState(legacy);
       if (norm) {
+        casesMap.clear();
+        casesMap.set(norm.reportId, norm);
         state = norm;
-        renderAll();
+        saveCaseToIdb(state).catch(() => {});
+        loadedAny = true;
       }
     }
+    if (loadedAny) renderAll();
   })();
 })();
