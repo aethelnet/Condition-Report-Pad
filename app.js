@@ -6,10 +6,12 @@
   const IDB_NAME = "crp_offline_store";
   const IDB_STORE = "reports";
   const IDB_RECORD_KEY = "current";
-  const SCHEMA_VERSION = "crp.v2";
+  const SCHEMA_VERSION = "crp.v3";
 
   const BASE_VIEWS = ["front", "back", "detail", "crate"];
   const MAX_TOTAL_VIEWS = 12;
+  const CHECKPOINT_TYPES = ["pickup", "transit", "incoming", "outgoing", "return"];
+  const MAX_CHECKPOINTS = 12;
   const CATEGORIES = ["abrasion", "structural", "deformation", "surface", "mounting", "media"];
   const CAT_CODE = {
     abrasion: "A",
@@ -43,9 +45,33 @@
       integrity_verified: "SHA-256 VERIFIZIERT",
       integrity_modified: "GEÄNDERT SEIT EXPORT",
       print_kicker: "ZUSTANDSBERICHT / CONDITION REPORT",
-      mode_label: "Prüfphase",
+      mode_label: "Station",
       phase_incoming: "Eingang (Auspacken)",
       phase_outgoing: "Ausgang (Rückgabe)",
+      cp_pickup: "Abholung / Leihgeber",
+      cp_transit: "Zwischenlager / Transit",
+      cp_incoming: "Eingang / Spielort",
+      cp_outgoing: "Ausgang / Abbau",
+      cp_return: "Rückgabe / Leihgeber",
+      cp_short_pickup: "Abholung",
+      cp_short_transit: "Zwischenlager",
+      cp_short_incoming: "Eingang",
+      cp_short_outgoing: "Ausgang",
+      cp_short_return: "Rückgabe",
+      sec_custody: "3. Übergabekette & Versicherung",
+      btn_seal_next_cp: "+ Nächste Station",
+      btn_add_cp_short: "+ Station",
+      lbl_cp_type: "Stationstyp",
+      lbl_cp_date: "Datum",
+      lbl_cp_location: "Ort / Lager / Spielort",
+      lbl_cp_custody: "Verantwortung / Versicherung",
+      ph_cp_location: "z. B. Kunstdepot Marienfelde / KW Halle 2",
+      ph_cp_custody: "z. B. Spedition (Transport) / KW (Ausstellung)",
+      cp_sealed_badge: "Versiegelt",
+      cp_active_badge: "Aktiv",
+      cp_new_marker: "NEU",
+      cp_baseline: "Bestand",
+      toast_cp_added: "Vorherige Station versiegelt & neue Übergabe-Station angelegt",
       overall_label: "Gesamtzustand",
       ov_stable: "Stabil",
       ov_caution: "Mit Auflage",
@@ -53,6 +79,7 @@
       sum_total: "Foto-Marker",
       sum_check_issues: "Check auffällig",
       sum_new_outgoing: "Neu bei Ausgang",
+      sum_new_checkpoint: "Neu an Station",
       sec_photo: "1. Werkfotos & Befund-Marker",
       photo_hint: "Ins Bild tippen, um Marker zu setzen. Marker lassen sich präzise verschieben.",
       btn_upload_photo: "Foto(s) laden / Kamera",
@@ -89,7 +116,7 @@
       lbl_date_out: "Datum Ausgang",
       lbl_temp: "Raumtemperatur (°C)",
       lbl_rh: "Rel. Luftfeuchte (% rF)",
-      sec_checklist: "3. Prüfung (OK · Auffällig · n. z.)",
+      sec_checklist: "4. Prüfung (OK · Auffällig · n. z.)",
       tristate_hint: "Eindeutiger Status pro Punkt",
       chk_crateOuter: "Außenkiste / Transportverpackung unbeschädigt & trocken",
       chk_innerPacking: "Innenpolsterung / Kistenmaterial intakt & wiederverwendbar",
@@ -106,7 +133,7 @@
       ph_add_check: "Sonder-Prüfpunkt ergänzen (z. B. Neonglas, Sockel)…",
       btn_add_check: "+ Punkt",
       lbl_notes: "Allgemeine Hinweise / Verpackung / Klima",
-      sec_signatures: "4. Quittierung & Unterschriften",
+      sec_signatures: "5. Quittierung & Unterschriften",
       sig_registrar: "Registrar / Ausstellung",
       sig_handler: "Art Handling / Kurier",
       btn_clear: "Leeren",
@@ -141,9 +168,33 @@
       integrity_verified: "SHA-256 VERIFIED",
       integrity_modified: "MODIFIED SINCE EXPORT",
       print_kicker: "CONDITION REPORT / ZUSTANDSBERICHT",
-      mode_label: "Inspection Phase",
+      mode_label: "Checkpoint",
       phase_incoming: "Incoming (Unpacking)",
       phase_outgoing: "Outgoing (Return)",
+      cp_pickup: "Pickup / Lender",
+      cp_transit: "Intermediate Storage / Transit",
+      cp_incoming: "Incoming / Venue",
+      cp_outgoing: "Outgoing / Deinstall",
+      cp_return: "Return / Lender",
+      cp_short_pickup: "Pickup",
+      cp_short_transit: "Transit",
+      cp_short_incoming: "Incoming",
+      cp_short_outgoing: "Outgoing",
+      cp_short_return: "Return",
+      sec_custody: "3. Chain of Custody & Insurance",
+      btn_seal_next_cp: "+ Next Checkpoint",
+      btn_add_cp_short: "+ Stop",
+      lbl_cp_type: "Checkpoint Type",
+      lbl_cp_date: "Date",
+      lbl_cp_location: "Location / Storage / Venue",
+      lbl_cp_custody: "Custody / Insurance Liability",
+      ph_cp_location: "e.g. Art Storage Berlin / KW Hall 2",
+      ph_cp_custody: "e.g. Shipper (Transit) / KW (Exhibition)",
+      cp_sealed_badge: "Sealed",
+      cp_active_badge: "Active",
+      cp_new_marker: "NEW",
+      cp_baseline: "Baseline",
+      toast_cp_added: "Previous checkpoint sealed & next custody stop created",
       overall_label: "Overall Condition",
       ov_stable: "Stable",
       ov_caution: "With Caution",
@@ -151,6 +202,7 @@
       sum_total: "Photo Markers",
       sum_check_issues: "Check Issues",
       sum_new_outgoing: "New at Outgoing",
+      sum_new_checkpoint: "New at Stop",
       sec_photo: "1. Artwork Photos & Condition Markers",
       photo_hint: "Click or tap image to place a marker. Drag markers to fine-tune position.",
       btn_upload_photo: "Load Photo(s) / Camera",
@@ -187,7 +239,7 @@
       lbl_date_out: "Date Outgoing",
       lbl_temp: "Room Temp (°C)",
       lbl_rh: "Relative Humidity (% RH)",
-      sec_checklist: "3. Inspection (OK · Issue · N/A)",
+      sec_checklist: "4. Inspection (OK · Issue · N/A)",
       tristate_hint: "Unambiguous status per item",
       chk_crateOuter: "Outer crate / transport packaging undamaged & dry",
       chk_innerPacking: "Interior cushioning / packing intact & reusable",
@@ -204,7 +256,7 @@
       ph_add_check: "Add custom check item (e.g. neon tube, plinth)…",
       btn_add_check: "+ Item",
       lbl_notes: "General Notes / Packing / Climate",
-      sec_signatures: "4. Sign-off & Signatures",
+      sec_signatures: "5. Sign-off & Signatures",
       sig_registrar: "Registrar / Institution",
       sig_handler: "Art Handling / Courier",
       btn_clear: "Clear",
@@ -299,11 +351,64 @@
     };
   }
 
+  function daysAgoIso(days) {
+    const d = new Date(Date.now() - days * 86400000);
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, "0");
+    const day = String(d.getDate()).padStart(2, "0");
+    return `${y}-${m}-${day}`;
+  }
+
+  function nextCheckpointType(curType) {
+    const seq = {
+      pickup: "transit",
+      transit: "incoming",
+      incoming: "outgoing",
+      outgoing: "return",
+      return: "transit"
+    };
+    return seq[curType] || "transit";
+  }
+
+  function checkpointPhaseCompat(cpType) {
+    return cpType === "outgoing" || cpType === "return" ? "outgoing" : "incoming";
+  }
+
   function createDemoState(lang = "de") {
     return {
       schemaVersion: SCHEMA_VERSION,
       lang,
       phase: "incoming",
+      activeCheckpointId: "cp_3",
+      checkpoints: [
+        {
+          id: "cp_1",
+          type: "pickup",
+          date: daysAgoIso(7),
+          location: "Zürich · Privatsammlung (Ausgang)",
+          custody: "Leihgeber / Kunstspedition (Abholung)",
+          sealedAt: `${daysAgoIso(7)}T10:15:00Z`,
+          sealedDigest: "4a8c1f09b2e7"
+        },
+        {
+          id: "cp_2",
+          type: "transit",
+          date: daysAgoIso(3),
+          location: "Kunstdepot Berlin-Marienfelde (Zwischenlager)",
+          custody: "Kunstspedition Berlin (Transportversicherung)",
+          sealedAt: `${daysAgoIso(3)}T14:40:00Z`,
+          sealedDigest: "9d31e6c24f18"
+        },
+        {
+          id: "cp_3",
+          type: "incoming",
+          date: todayIso(),
+          location: "KW Institute — Halle 2",
+          custody: "KW / 14. Berlin Biennale (Ausstellungsversicherung)",
+          sealedAt: "",
+          sealedDigest: ""
+        }
+      ],
       overallCondition: "stable",
       activeView: "front",
       activeCategory: "abrasion",
@@ -342,7 +447,8 @@
           y: 78.5,
           category: "abrasion",
           phase: "incoming",
-          note: "Feiner Kantenabrieb (ca. 4 mm) am unteren linken Aluminiumprofil — bereits im Vorprotokoll des Leihgebers vermerkt."
+          checkpointId: "cp_1",
+          note: "Feiner Kantenabrieb (ca. 4 mm) am unteren linken Aluminiumprofil — bereits bei Abholung beim Leihgeber dokumentiert."
         },
         {
           id: "pin_2",
@@ -351,6 +457,7 @@
           y: 34.2,
           category: "surface",
           phase: "incoming",
+          checkpointId: "cp_1",
           note: "Leichter Mikrokratzer auf oberer Glasscheibe (nur im Streiflicht sichtbar, ca. 12 mm)."
         },
         {
@@ -360,7 +467,8 @@
           y: 66.5,
           category: "media",
           phase: "incoming",
-          note: "Audio-Kabeldurchführung rechts unten mit Zugentlastung; Ersatz-Netzteil liegt in Zubehörtasche K-14-08B."
+          checkpointId: "cp_3",
+          note: "Bei Aufbau in KW dokumentiert: Audio-Kabeldurchführung rechts unten mit Zugentlastung; Ersatz-Netzteil in Kiste K-14-08B."
         }
       ],
       signatures: {
@@ -375,6 +483,18 @@
       schemaVersion: SCHEMA_VERSION,
       lang,
       phase: "incoming",
+      activeCheckpointId: "cp_1",
+      checkpoints: [
+        {
+          id: "cp_1",
+          type: "incoming",
+          date: todayIso(),
+          location: "",
+          custody: "",
+          sealedAt: "",
+          sealedDigest: ""
+        }
+      ],
       overallCondition: "stable",
       activeView: "front",
       activeCategory: "abrasion",
@@ -485,16 +605,71 @@
     const sigHan = sanitizeImageDataUrl(sigHanRaw);
     if ((sigRegRaw && !sigReg) || (sigHanRaw && !sigHan)) blockedImg = true;
 
+    const mergedMeta = { ...base.meta, ...(raw.meta && typeof raw.meta === "object" ? raw.meta : {}) };
+
+    // Migrate legacy crp.v1/v2 phase -> crp.v3 checkpoints[]
+    let checkpoints = [];
+    if (Array.isArray(raw.checkpoints) && raw.checkpoints.length) {
+      checkpoints = raw.checkpoints
+        .filter((cp) => cp && typeof cp === "object")
+        .slice(0, MAX_CHECKPOINTS)
+        .map((cp, idx) => ({
+          id: typeof cp.id === "string" && cp.id ? cp.id : `cp_${idx + 1}`,
+          type: CHECKPOINT_TYPES.includes(cp.type) ? cp.type : "incoming",
+          date: typeof cp.date === "string" ? cp.date : todayIso(),
+          location: typeof cp.location === "string" ? cp.location.slice(0, 100) : "",
+          custody: typeof cp.custody === "string" ? cp.custody.slice(0, 100) : "",
+          sealedAt: typeof cp.sealedAt === "string" ? cp.sealedAt : "",
+          sealedDigest: typeof cp.sealedDigest === "string" ? cp.sealedDigest.slice(0, 24) : ""
+        }));
+    } else {
+      checkpoints = [
+        {
+          id: "cp_1",
+          type: "incoming",
+          date: mergedMeta.dateIn || todayIso(),
+          location: mergedMeta.venue || "",
+          custody: mergedMeta.signerRegistrar || "",
+          sealedAt: "",
+          sealedDigest: ""
+        }
+      ];
+      const hasOutgoing =
+        raw.phase === "outgoing" ||
+        Boolean(mergedMeta.dateOut) ||
+        (Array.isArray(raw.pins) && raw.pins.some((p) => p && p.phase === "outgoing"));
+      if (hasOutgoing) {
+        checkpoints.push({
+          id: "cp_2",
+          type: "outgoing",
+          date: mergedMeta.dateOut || todayIso(),
+          location: mergedMeta.venue || "",
+          custody: mergedMeta.signerHandler || "",
+          sealedAt: "",
+          sealedDigest: ""
+        });
+      }
+    }
+    const validCpIds = checkpoints.map((c) => c.id);
+    const activeCheckpointId = validCpIds.includes(raw.activeCheckpointId)
+      ? raw.activeCheckpointId
+      : raw.phase === "outgoing" && checkpoints.length > 1
+      ? checkpoints[checkpoints.length - 1].id
+      : checkpoints[0].id;
+    const activeCp = checkpoints.find((c) => c.id === activeCheckpointId) || checkpoints[0];
+
     const merged = {
       schemaVersion: SCHEMA_VERSION,
       lang: raw.lang === "en" ? "en" : "de",
-      phase: raw.phase === "outgoing" ? "outgoing" : "incoming",
+      phase: checkpointPhaseCompat(activeCp.type),
+      activeCheckpointId,
+      checkpoints,
       overallCondition: ["stable", "caution", "conservator"].includes(raw.overallCondition)
         ? raw.overallCondition
         : "stable",
       activeView: validViewIds.includes(raw.activeView) ? raw.activeView : "front",
       activeCategory: CATEGORIES.includes(raw.activeCategory) ? raw.activeCategory : "abrasion",
-      meta: { ...base.meta, ...(raw.meta && typeof raw.meta === "object" ? raw.meta : {}) },
+      meta: mergedMeta,
       checks,
       customChecks,
       customViews,
@@ -502,15 +677,22 @@
       pins: Array.isArray(raw.pins)
         ? raw.pins
             .filter((p) => p && typeof p.x === "number" && typeof p.y === "number")
-            .map((p, idx) => ({
-              id: typeof p.id === "string" && p.id ? p.id : `pin_${Date.now()}_${idx}`,
-              view: validViewIds.includes(p.view) ? p.view : "front",
-              x: clamp(p.x, 1, 99),
-              y: clamp(p.y, 1, 99),
-              category: CATEGORIES.includes(p.category) ? p.category : "abrasion",
-              phase: p.phase === "outgoing" ? "outgoing" : "incoming",
-              note: typeof p.note === "string" ? p.note : ""
-            }))
+            .map((p, idx) => {
+              const fallbackCpId =
+                p.phase === "outgoing" && checkpoints.length > 1
+                  ? checkpoints[checkpoints.length - 1].id
+                  : checkpoints[0].id;
+              return {
+                id: typeof p.id === "string" && p.id ? p.id : `pin_${Date.now()}_${idx}`,
+                view: validViewIds.includes(p.view) ? p.view : "front",
+                x: clamp(p.x, 1, 99),
+                y: clamp(p.y, 1, 99),
+                category: CATEGORIES.includes(p.category) ? p.category : "abrasion",
+                phase: p.phase === "outgoing" ? "outgoing" : "incoming",
+                checkpointId: validCpIds.includes(p.checkpointId) ? p.checkpointId : fallbackCpId,
+                note: typeof p.note === "string" ? p.note : ""
+              };
+            })
         : [],
       signatures: { registrar: sigReg, handler: sigHan }
     };
@@ -574,6 +756,16 @@
 
   // --- DOM refs ---
   const el = {
+    checkpointBar: document.getElementById("checkpoint-bar"),
+    custodyList: document.getElementById("custody-list"),
+    custodyEditor: document.getElementById("custody-editor"),
+    cpEditorTitle: document.getElementById("cp-editor-title"),
+    cpEditorSeal: document.getElementById("cp-editor-seal"),
+    cpType: document.getElementById("cp-type"),
+    cpDate: document.getElementById("cp-date"),
+    cpLocation: document.getElementById("cp-location"),
+    cpCustody: document.getElementById("cp-custody"),
+    btnSealNextCp: document.getElementById("btn-seal-next-cp"),
     viewTabs: document.getElementById("view-tabs"),
     photoStage: document.getElementById("photo-stage"),
     photoFrame: document.getElementById("photo-frame"),
@@ -624,10 +816,28 @@
     toastTimer = setTimeout(() => { el.toast.hidden = true; }, 2800);
   }
 
+  function getActiveCheckpoint(st = state) {
+    const list = Array.isArray(st.checkpoints) && st.checkpoints.length ? st.checkpoints : [];
+    return list.find((c) => c.id === st.activeCheckpointId) || list[0] || null;
+  }
+
+  function getCheckpointIndex(cpId, st = state) {
+    const list = Array.isArray(st.checkpoints) ? st.checkpoints : [];
+    const idx = list.findIndex((c) => c.id === cpId);
+    return idx >= 0 ? idx : 0;
+  }
+
+  function isPinNewAfterBaseline(pin, st = state) {
+    const idx = getCheckpointIndex(pin.checkpointId, st);
+    return idx > 0 || pin.phase === "outgoing";
+  }
+
   async function computeDigestHex(payloadObj) {
     const canonical = JSON.stringify({
       schemaVersion: payloadObj.schemaVersion,
       phase: payloadObj.phase,
+      activeCheckpointId: payloadObj.activeCheckpointId,
+      checkpoints: payloadObj.checkpoints || [],
       overallCondition: payloadObj.overallCondition,
       meta: payloadObj.meta,
       checks: payloadObj.checks,
@@ -694,7 +904,13 @@
 
     const docLabel = [state.meta.workId, state.meta.artist, state.meta.title].filter(Boolean).join(" — ") || "—";
     el.printDocTitle.textContent = docLabel;
-    const phaseTxt = state.phase === "outgoing" ? t("phase_outgoing") : t("phase_incoming");
+    const activeCp = getActiveCheckpoint();
+    const cpNum = activeCp ? getCheckpointIndex(activeCp.id) + 1 : 1;
+    const phaseTxt = activeCp
+      ? `#${cpNum} ${t("cp_" + activeCp.type)}`
+      : state.phase === "outgoing"
+      ? t("phase_outgoing")
+      : t("phase_incoming");
     const ovTxt = t("ov_" + state.overallCondition);
     el.printModeBadge.textContent = `${phaseTxt.toUpperCase()} · ${ovTxt.toUpperCase()}`;
     el.printPhaseText.textContent = phaseTxt;
@@ -737,8 +953,169 @@
     document.querySelectorAll("[data-cat]").forEach((btn) => {
       btn.classList.toggle("is-active", btn.getAttribute("data-cat") === state.activeCategory);
     });
+    renderCheckpoints();
     renderViewTabs();
     el.btnUndoPin.disabled = pinHistoryStack.length === 0;
+  }
+
+  function renderCheckpoints() {
+    const cps = Array.isArray(state.checkpoints) ? state.checkpoints : [];
+    const activeCp = getActiveCheckpoint();
+
+    // 1. Top compact station switcher in mode-bar
+    if (el.checkpointBar) {
+      el.checkpointBar.innerHTML = "";
+      cps.forEach((cp, idx) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = `seg-btn${activeCp && cp.id === activeCp.id ? " is-active" : ""}`;
+        btn.setAttribute("role", "tab");
+        const txt = document.createElement("span");
+        txt.textContent = `${idx + 1}. ${t("cp_short_" + cp.type)}`;
+        btn.appendChild(txt);
+        if (cp.sealedDigest) {
+          const seal = document.createElement("span");
+          seal.className = "cp-pill-seal";
+          seal.textContent = "✓";
+          seal.title = `${t("cp_sealed_badge")} (${cp.sealedDigest})`;
+          btn.appendChild(seal);
+        }
+        btn.addEventListener("click", () => {
+          state.activeCheckpointId = cp.id;
+          state.phase = checkpointPhaseCompat(cp.type);
+          persistState();
+          renderAll();
+        });
+        el.checkpointBar.appendChild(btn);
+      });
+      if (cps.length < MAX_CHECKPOINTS) {
+        const addBtn = document.createElement("button");
+        addBtn.type = "button";
+        addBtn.className = "seg-btn";
+        addBtn.textContent = t("btn_add_cp_short");
+        addBtn.addEventListener("click", () => {
+          sealAndAddNextCheckpoint();
+        });
+        el.checkpointBar.appendChild(addBtn);
+      }
+    }
+
+    // 2. Chronological Chain-of-Custody timeline (screen + print)
+    if (el.custodyList) {
+      el.custodyList.innerHTML = "";
+      cps.forEach((cp, idx) => {
+        const isActive = activeCp && cp.id === activeCp.id;
+        const cpPins = state.pins.filter((p) => p.checkpointId === cp.id).length;
+        const row = document.createElement("div");
+        row.className = `custody-row${isActive ? " is-active" : ""}${cp.sealedDigest ? " is-sealed" : ""}`;
+        row.addEventListener("click", () => {
+          state.activeCheckpointId = cp.id;
+          state.phase = checkpointPhaseCompat(cp.type);
+          persistState();
+          renderAll();
+        });
+
+        const step = document.createElement("div");
+        step.className = "custody-step";
+        step.textContent = String(idx + 1);
+
+        const main = document.createElement("div");
+        main.className = "custody-main";
+
+        const top = document.createElement("div");
+        top.className = "custody-top";
+        const title = document.createElement("span");
+        title.className = "custody-title";
+        title.textContent = t("cp_" + cp.type);
+        const dt = document.createElement("span");
+        dt.className = "hint mono";
+        dt.textContent = cp.date || "—";
+        top.append(title, dt);
+
+        const meta = document.createElement("div");
+        meta.className = "custody-meta";
+        const bits = [];
+        if (cp.location) bits.push(cp.location);
+        if (cp.custody) bits.push(cp.custody);
+        meta.textContent = bits.join(" · ") || "—";
+
+        main.append(top, meta);
+
+        const badges = document.createElement("div");
+        badges.className = "custody-badges";
+        if (idx === 0) {
+          const b0 = document.createElement("span");
+          b0.className = "custody-seal-tag";
+          b0.textContent = `${t("cp_baseline")}: ${cpPins}`;
+          badges.appendChild(b0);
+        } else if (cpPins > 0) {
+          const bNew = document.createElement("span");
+          bNew.className = "custody-new-tag";
+          bNew.textContent = `+${cpPins} ${t("cp_new_marker")}`;
+          badges.appendChild(bNew);
+        } else {
+          const bZero = document.createElement("span");
+          bZero.className = "custody-seal-tag";
+          bZero.textContent = "+0";
+          badges.appendChild(bZero);
+        }
+        const stTag = document.createElement("span");
+        stTag.className = "custody-seal-tag";
+        stTag.textContent = cp.sealedDigest
+          ? `✓ ${cp.sealedDigest.slice(0, 8)}`
+          : t("cp_active_badge");
+        badges.appendChild(stTag);
+
+        row.append(step, main, badges);
+        el.custodyList.appendChild(row);
+      });
+    }
+
+    // 3. Inline editor for currently selected checkpoint
+    if (activeCp && el.cpEditorTitle) {
+      const idx = getCheckpointIndex(activeCp.id);
+      el.cpEditorTitle.textContent = `#${idx + 1} · ${t("cp_" + activeCp.type)}`;
+      el.cpEditorSeal.textContent = activeCp.sealedDigest
+        ? `${t("cp_sealed_badge")} · ${activeCp.sealedDigest.slice(0, 8)}`
+        : t("cp_active_badge");
+      el.cpType.value = activeCp.type;
+      if (document.activeElement !== el.cpDate) el.cpDate.value = activeCp.date || "";
+      if (document.activeElement !== el.cpLocation) el.cpLocation.value = activeCp.location || "";
+      if (document.activeElement !== el.cpCustody) el.cpCustody.value = activeCp.custody || "";
+      if (el.btnSealNextCp) el.btnSealNextCp.disabled = cps.length >= MAX_CHECKPOINTS;
+    }
+  }
+
+  async function sealAndAddNextCheckpoint() {
+    if (!Array.isArray(state.checkpoints)) state.checkpoints = [];
+    if (state.checkpoints.length >= MAX_CHECKPOINTS) return;
+    const cur = getActiveCheckpoint();
+    if (cur && !cur.sealedDigest) {
+      const dig = await computeDigestHex(state);
+      cur.sealedAt = new Date().toISOString();
+      cur.sealedDigest = dig.slice(0, 12);
+    }
+    const nextType = nextCheckpointType(cur ? cur.type : "incoming");
+    const nextNum = state.checkpoints.length + 1;
+    const newCp = {
+      id: `cp_${Date.now().toString(36)}_${nextNum}`,
+      type: nextType,
+      date: todayIso(),
+      location: nextType === "incoming" || nextType === "outgoing" ? (state.meta.venue || "") : "",
+      custody: "",
+      sealedAt: "",
+      sealedDigest: ""
+    };
+    state.checkpoints.push(newCp);
+    state.activeCheckpointId = newCp.id;
+    state.phase = checkpointPhaseCompat(newCp.type);
+    if (state.phase === "outgoing" && !state.meta.dateOut) {
+      state.meta.dateOut = todayIso();
+    }
+    await persistState();
+    renderAll();
+    showToast(t("toast_cp_added"));
+    if (el.cpLocation) el.cpLocation.focus();
   }
 
   function renderViewTabs() {
@@ -920,7 +1297,7 @@
         .filter((p) => p.view === v)
         .forEach((pin) => {
           const dot = document.createElement("div");
-          dot.className = `pin pin-${pin.category}${pin.phase === "outgoing" ? " is-outgoing-new" : ""}`;
+          dot.className = `pin pin-${pin.category}${isPinNewAfterBaseline(pin) ? " is-outgoing-new" : ""}`;
           dot.style.left = `${pin.x.toFixed(2)}%`;
           dot.style.top = `${pin.y.toFixed(2)}%`;
           dot.textContent = String(globalIdxMap.get(pin.id) || "");
@@ -938,20 +1315,28 @@
     el.findingsList.innerHTML = "";
 
     const total = state.pins.length;
-    const newOutCount = state.pins.filter((p) => p.phase === "outgoing").length;
+    const activeCp = getActiveCheckpoint();
+    const activeCpIdx = activeCp ? getCheckpointIndex(activeCp.id) : 0;
+    const newAtActiveCount =
+      activeCp && activeCpIdx > 0
+        ? state.pins.filter((p) => p.checkpointId === activeCp.id).length
+        : state.pins.filter((p) => isPinNewAfterBaseline(p)).length;
     el.countTotal.textContent = String(total);
-    el.countNew.textContent = String(newOutCount);
-    el.pillNewWrap.hidden = newOutCount === 0;
+    el.countNew.textContent = String(newAtActiveCount);
+    el.pillNewWrap.hidden = newAtActiveCount === 0;
     el.findingsEmpty.hidden = total > 0;
 
     state.pins.forEach((pin, idx) => {
       const num = idx + 1;
       const isSelected = pin.id === selectedPinId;
+      const pinCpIdx = getCheckpointIndex(pin.checkpointId);
+      const pinCp = (state.checkpoints || [])[pinCpIdx];
+      const isNewLater = isPinNewAfterBaseline(pin);
 
       // 1. Pin marker on currently active view
       if (pin.view === state.activeView) {
         const dot = document.createElement("div");
-        dot.className = `pin pin-${pin.category}${isSelected ? " is-selected" : ""}${pin.phase === "outgoing" ? " is-outgoing-new" : ""}`;
+        dot.className = `pin pin-${pin.category}${isSelected ? " is-selected" : ""}${isNewLater ? " is-outgoing-new" : ""}`;
         dot.style.left = `${pin.x.toFixed(2)}%`;
         dot.style.top = `${pin.y.toFixed(2)}%`;
         dot.textContent = String(num);
@@ -1004,8 +1389,9 @@
       });
 
       const pTag = document.createElement("span");
-      pTag.className = `phase-tag${pin.phase === "outgoing" ? " phase-tag-new" : ""}`;
-      pTag.textContent = pin.phase === "outgoing" ? t("tag_outgoing_new") : t("tag_incoming");
+      pTag.className = `phase-tag${isNewLater ? " phase-tag-new" : ""}`;
+      const cpLabel = pinCp ? `#${pinCpIdx + 1} ${t("cp_short_" + pinCp.type)}` : t("tag_incoming");
+      pTag.textContent = isNewLater ? `${t("cp_new_marker")} · ${cpLabel}` : cpLabel;
 
       const coord = document.createElement("span");
       coord.className = "hint mono";
@@ -1120,6 +1506,7 @@
     const y = clamp(((ev.clientY - rect.top) / rect.height) * 100, 1, 99);
     pinHistoryStack.push(JSON.parse(JSON.stringify(state.pins)));
     if (pinHistoryStack.length > 20) pinHistoryStack.shift();
+    const activeCpNow = getActiveCheckpoint();
     const newPin = {
       id: `pin_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       view: state.activeView,
@@ -1127,6 +1514,7 @@
       y: Math.round(y * 10) / 10,
       category: state.activeCategory,
       phase: state.phase,
+      checkpointId: activeCpNow ? activeCpNow.id : "cp_1",
       note: ""
     };
     state.pins.push(newPin);
@@ -1375,16 +1763,48 @@
     });
   });
 
-  document.querySelectorAll("[data-phase]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      state.phase = btn.getAttribute("data-phase");
-      if (state.phase === "outgoing" && !state.meta.dateOut) {
-        state.meta.dateOut = todayIso();
-      }
+  if (el.btnSealNextCp) {
+    el.btnSealNextCp.addEventListener("click", () => {
+      sealAndAddNextCheckpoint();
+    });
+  }
+  if (el.cpType) {
+    el.cpType.addEventListener("change", () => {
+      const cp = getActiveCheckpoint();
+      if (!cp) return;
+      cp.type = CHECKPOINT_TYPES.includes(el.cpType.value) ? el.cpType.value : "incoming";
+      state.phase = checkpointPhaseCompat(cp.type);
       persistState();
       renderAll();
     });
-  });
+  }
+  if (el.cpDate) {
+    el.cpDate.addEventListener("input", () => {
+      const cp = getActiveCheckpoint();
+      if (!cp) return;
+      cp.date = el.cpDate.value;
+      persistState();
+      renderCheckpoints();
+    });
+  }
+  if (el.cpLocation) {
+    el.cpLocation.addEventListener("input", () => {
+      const cp = getActiveCheckpoint();
+      if (!cp) return;
+      cp.location = el.cpLocation.value.slice(0, 100);
+      persistState();
+      renderCheckpoints();
+    });
+  }
+  if (el.cpCustody) {
+    el.cpCustody.addEventListener("input", () => {
+      const cp = getActiveCheckpoint();
+      if (!cp) return;
+      cp.custody = el.cpCustody.value.slice(0, 100);
+      persistState();
+      renderCheckpoints();
+    });
+  }
 
   document.querySelectorAll("[data-overall]").forEach((btn) => {
     btn.addEventListener("click", () => {

@@ -62,11 +62,8 @@
     <!-- Mode & overall condition bar -->
     <section class="mode-bar">
       <div class="mode-left">
-        <span class="field-label" data-i18n="mode_label">Prüfphase</span>
-        <div class="seg-group no-print" role="group" aria-label="Inspection Phase">
-          <button type="button" class="seg-btn is-active" data-phase="incoming" data-i18n="phase_incoming">Eingang (Auspacken)</button>
-          <button type="button" class="seg-btn" data-phase="outgoing" data-i18n="phase_outgoing">Ausgang (Rückgabe)</button>
-        </div>
+        <span class="field-label" data-i18n="mode_label">Station</span>
+        <div class="seg-group checkpoint-bar no-print" id="checkpoint-bar" role="tablist" aria-label="Custody Checkpoints"></div>
         <span class="print-only strong-inline" id="print-phase-text"></span>
 
         <span class="divider-v no-print" aria-hidden="true"></span>
@@ -90,7 +87,7 @@
           <strong class="mono" id="count-issues">0</strong>
         </div>
         <div class="summary-pill pill-warn" id="pill-new-wrap" hidden>
-          <span data-i18n="sum_new_outgoing">Neu bei Ausgang</span>
+          <span data-i18n="sum_new_checkpoint">Neu an Station</span>
           <strong class="mono" id="count-new">0</strong>
         </div>
       </div>
@@ -214,9 +211,48 @@
           </div>
         </section>
 
+        <section class="meta-block" id="custody-section">
+          <div class="block-head">
+            <h2 data-i18n="sec_custody">3. Übergabekette &amp; Versicherung</h2>
+            <button type="button" class="btn btn-sm no-print" id="btn-seal-next-cp" data-i18n="btn_seal_next_cp">+ Nächste Station</button>
+          </div>
+          <div class="custody-list" id="custody-list"></div>
+
+          <div class="custody-editor no-print" id="custody-editor">
+            <div class="custody-editor-head">
+              <span class="field-label" id="cp-editor-title">—</span>
+              <span class="hint mono" id="cp-editor-seal"></span>
+            </div>
+            <div class="form-grid custody-grid">
+              <label class="field">
+                <span class="field-label" data-i18n="lbl_cp_type">Stationstyp</span>
+                <select class="input input-sm" id="cp-type">
+                  <option value="pickup" data-i18n="cp_pickup">Abholung / Leihgeber</option>
+                  <option value="transit" data-i18n="cp_transit">Zwischenlager / Transit</option>
+                  <option value="incoming" data-i18n="cp_incoming">Eingang / Spielort</option>
+                  <option value="outgoing" data-i18n="cp_outgoing">Ausgang / Abbau</option>
+                  <option value="return" data-i18n="cp_return">Rückgabe / Leihgeber</option>
+                </select>
+              </label>
+              <label class="field">
+                <span class="field-label" data-i18n="lbl_cp_date">Datum</span>
+                <input type="date" class="input input-sm mono" id="cp-date">
+              </label>
+              <label class="field">
+                <span class="field-label" data-i18n="lbl_cp_location">Ort / Lager / Spielort</span>
+                <input type="text" class="input input-sm" id="cp-location" data-i18n-placeholder="ph_cp_location" placeholder="z. B. Kunstdepot Marienfelde / KW Halle 2">
+              </label>
+              <label class="field">
+                <span class="field-label" data-i18n="lbl_cp_custody">Verantwortung / Versicherung</span>
+                <input type="text" class="input input-sm" id="cp-custody" data-i18n-placeholder="ph_cp_custody" placeholder="z. B. Spedition (Transport) / KW (Ausstellung)">
+              </label>
+            </div>
+          </div>
+        </section>
+
         <section class="meta-block">
           <div class="block-head">
-            <h2 data-i18n="sec_checklist">3. Prüfung (OK · Auffällig · n. z.)</h2>
+            <h2 data-i18n="sec_checklist">4. Prüfung (OK · Auffällig · n. z.)</h2>
             <span class="hint no-print" data-i18n="tristate_hint">Eindeutiger Status pro Punkt</span>
           </div>
           <div class="tristate-list" id="tristate-list"></div>
@@ -233,7 +269,7 @@
         </section>
 
         <section class="meta-block">
-          <h2 data-i18n="sec_signatures">4. Quittierung &amp; Unterschriften</h2>
+          <h2 data-i18n="sec_signatures">5. Quittierung &amp; Unterschriften</h2>
           <div class="sig-grid">
             <div class="sig-box">
               <div class="sig-head">
@@ -265,7 +301,7 @@
 
     <footer class="sheet-footer">
       <span data-i18n="footer_privacy">100 % lokale Verarbeitung — kein Upload, keine Cookies, archivfähiger JSON- &amp; PDF-Export.</span>
-      <span class="mono" id="footer-version">Condition Report Pad · crp.v2</span>
+      <span class="mono" id="footer-version">Condition Report Pad · crp.v3</span>
     </footer>
   </main>
 
