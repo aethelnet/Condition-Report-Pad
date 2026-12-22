@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self';">
   <meta name="theme-color" content="#161614">
   <title>Condition Report Pad — Zustandsbericht</title>
   <meta name="description" content="Local-first condition reporting tool for exhibitions and art logistics. Offline PWA, DE/EN, multi-view photo annotations, SHA-256 JSON archive, A4 PDF print.">
@@ -241,7 +242,10 @@
           <div class="custody-editor no-print" id="custody-editor">
             <div class="custody-editor-head">
               <span class="field-label" id="cp-editor-title">—</span>
-              <span class="hint mono" id="cp-editor-seal"></span>
+              <span class="custody-editor-status">
+                <span class="hint mono" id="cp-editor-seal"></span>
+                <button type="button" class="link-btn link-danger" id="btn-unseal-cp" data-i18n="btn_unseal_cp" hidden>Entsperren</button>
+              </span>
             </div>
             <div class="form-grid custody-grid">
               <label class="field">

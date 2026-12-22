@@ -88,6 +88,9 @@
       ph_cp_custody: "z. B. Spedition (Transport) / KW (Ausstellung)",
       cp_sealed_badge: "Versiegelt",
       cp_active_badge: "Aktiv",
+      btn_unseal_cp: "Entsperren",
+      confirm_unseal_cp: "Siegel dieser Station entfernen, um Daten zu korrigieren? (Der bisherige Hash wird gelöscht.)",
+      toast_cp_unsealed: "Station entsperrt — Siegel entfernt",
       cp_new_marker: "NEU",
       cp_baseline: "Bestand",
       toast_cp_added: "Vorherige Station versiegelt & neue Übergabe-Station angelegt",
@@ -226,6 +229,9 @@
       ph_cp_custody: "e.g. Shipper (Transit) / KW (Exhibition)",
       cp_sealed_badge: "Sealed",
       cp_active_badge: "Active",
+      btn_unseal_cp: "Unseal",
+      confirm_unseal_cp: "Remove this checkpoint's seal to edit its fields? (The previous seal hash will be cleared.)",
+      toast_cp_unsealed: "Checkpoint unsealed for editing",
       cp_new_marker: "NEW",
       cp_baseline: "Baseline",
       toast_cp_added: "Previous checkpoint sealed & next custody stop created",
@@ -647,7 +653,14 @@
     const sigHan = sanitizeImageDataUrl(sigHanRaw);
     if ((sigRegRaw && !sigReg) || (sigHanRaw && !sigHan)) blockedImg = true;
 
-    const mergedMeta = { ...base.meta, ...(raw.meta && typeof raw.meta === "object" ? raw.meta : {}) };
+    const mergedMeta = { ...base.meta };
+    if (raw.meta && typeof raw.meta === "object" && !Array.isArray(raw.meta)) {
+      Object.keys(base.meta).forEach((k) => {
+        if (Object.prototype.hasOwnProperty.call(raw.meta, k) && raw.meta[k] != null) {
+          mergedMeta[k] = String(raw.meta[k]).slice(0, 4000);
+        }
+      });
+    }
 
     // Migrate legacy crp.v1/v2 phase -> crp.v3 checkpoints[]
     let checkpoints = [];
@@ -845,6 +858,7 @@
     custodyEditor: document.getElementById("custody-editor"),
     cpEditorTitle: document.getElementById("cp-editor-title"),
     cpEditorSeal: document.getElementById("cp-editor-seal"),
+    btnUnsealCp: document.getElementById("btn-unseal-cp"),
     cpType: document.getElementById("cp-type"),
     cpDate: document.getElementById("cp-date"),
     cpLocation: document.getElementById("cp-location"),
@@ -917,6 +931,12 @@
   }
 
   async function computeDigestHex(payloadObj) {
+    // Full-payload canonical SHA-256 (hashes actual photo & signature data, not just byte lengths!)
+    const views = getAllViews(payloadObj);
+    const orderedPhotos = {};
+    views.forEach((v) => {
+      orderedPhotos[v.id] = (payloadObj.photos && payloadObj.photos[v.id]) || "";
+    });
     const canonical = JSON.stringify({
       schemaVersion: payloadObj.schemaVersion,
       phase: payloadObj.phase,
@@ -928,11 +948,11 @@
       customChecks: payloadObj.customChecks,
       customViews: payloadObj.customViews || [],
       pins: payloadObj.pins,
-      photoLens: getAllViews(payloadObj).map((v) => (payloadObj.photos && payloadObj.photos[v.id] ? payloadObj.photos[v.id].length : 0)),
-      sigLens: [
-        (payloadObj.signatures && payloadObj.signatures.registrar ? payloadObj.signatures.registrar.length : 0),
-        (payloadObj.signatures && payloadObj.signatures.handler ? payloadObj.signatures.handler.length : 0)
-      ]
+      photos: orderedPhotos,
+      signatures: {
+        registrar: (payloadObj.signatures && payloadObj.signatures.registrar) || "",
+        handler: (payloadObj.signatures && payloadObj.signatures.handler) || ""
+      }
     });
     try {
       if (window.crypto && window.crypto.subtle) {
@@ -940,8 +960,7 @@
         const hash = await window.crypto.subtle.digest("SHA-256", buf);
         return Array.from(new Uint8Array(hash))
           .map((b) => b.toString(16).padStart(2, "0"))
-          .join("")
-          .slice(0, 16);
+          .join("");
       }
     } catch (_) {}
     let h = 2166136261;
@@ -951,6 +970,29 @@
     }
     return "fnv1a_" + (h >>> 0).toString(16).padStart(8, "0");
   }
+
+  let persistDebounceTimer = null;
+  function schedulePersist() {
+    clearTimeout(persistDebounceTimer);
+    persistDebounceTimer = setTimeout(() => {
+      persistDebounceTimer = null;
+      persistState();
+    }, 220);
+  }
+  window.addEventListener("pagehide", () => {
+    if (persistDebounceTimer) {
+      clearTimeout(persistDebounceTimer);
+      persistDebounceTimer = null;
+      persistState();
+    }
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden" && persistDebounceTimer) {
+      clearTimeout(persistDebounceTimer);
+      persistDebounceTimer = null;
+      persistState();
+    }
+  });
 
   async function persistState() {
     const now = new Date();
@@ -1114,9 +1156,11 @@
 
   async function updateDigestAndPrintHeader() {
     const hex = await computeDigestHex(state);
-    el.digestDisplay.textContent = `SHA-256: ${hex}`;
+    const shortHex = hex.slice(0, 16);
+    el.digestDisplay.textContent = `SHA-256: ${shortHex}`;
+    el.digestDisplay.title = `SHA-256: ${hex}`;
     if (lastImportedDigest) {
-      const ok = lastImportedDigest === hex;
+      const ok = lastImportedDigest === hex || (lastImportedDigest.length === 16 && hex.startsWith(lastImportedDigest));
       el.integrityPill.hidden = false;
       el.integrityPill.textContent = ok ? t("integrity_verified") : t("integrity_modified");
       el.integrityPill.classList.toggle("is-tampered", !ok);
@@ -1141,7 +1185,7 @@
       ? ` · ${state.meta.climateTemp || "—"}°C / ${state.meta.climateRh || "—"}% rF`
       : "";
     el.printDateLine.textContent = `IN: ${state.meta.dateIn || "—"} | OUT: ${state.meta.dateOut || "—"}${climate}`;
-    el.printDigestLine.textContent = `SHA-256: ${hex}`;
+    el.printDigestLine.textContent = `SHA-256: ${shortHex}`;
   }
 
   function applyI18n() {
@@ -1293,17 +1337,23 @@
       });
     }
 
-    // 3. Inline editor for currently selected checkpoint
+    // 3. Inline editor for currently selected checkpoint (sealed checkpoints are honestly read-only until explicitly unsealed)
     if (activeCp && el.cpEditorTitle) {
       const idx = getCheckpointIndex(activeCp.id);
+      const isSealed = Boolean(activeCp.sealedDigest);
       el.cpEditorTitle.textContent = `#${idx + 1} · ${t("cp_" + activeCp.type)}`;
-      el.cpEditorSeal.textContent = activeCp.sealedDigest
+      el.cpEditorSeal.textContent = isSealed
         ? `${t("cp_sealed_badge")} · ${activeCp.sealedDigest.slice(0, 8)}`
         : t("cp_active_badge");
+      if (el.btnUnsealCp) el.btnUnsealCp.hidden = !isSealed;
       el.cpType.value = activeCp.type;
       if (document.activeElement !== el.cpDate) el.cpDate.value = activeCp.date || "";
       if (document.activeElement !== el.cpLocation) el.cpLocation.value = activeCp.location || "";
       if (document.activeElement !== el.cpCustody) el.cpCustody.value = activeCp.custody || "";
+      el.cpType.disabled = isSealed;
+      el.cpDate.disabled = isSealed;
+      el.cpLocation.disabled = isSealed;
+      el.cpCustody.disabled = isSealed;
       if (el.btnSealNextCp) el.btnSealNextCp.disabled = cps.length >= MAX_CHECKPOINTS;
     }
   }
@@ -1634,7 +1684,7 @@
       });
       noteInput.addEventListener("input", () => {
         pin.note = noteInput.value;
-        persistState();
+        schedulePersist();
       });
 
       body.append(top, noteInput);
@@ -1973,7 +2023,7 @@
     inp.addEventListener("input", () => {
       const key = inp.getAttribute("data-field");
       state.meta[key] = inp.value;
-      persistState();
+      schedulePersist();
     });
   });
 
@@ -1990,10 +2040,22 @@
       sealAndAddNextCheckpoint();
     });
   }
+  if (el.btnUnsealCp) {
+    el.btnUnsealCp.addEventListener("click", async () => {
+      const cp = getActiveCheckpoint();
+      if (!cp || !cp.sealedDigest) return;
+      if (!window.confirm(t("confirm_unseal_cp"))) return;
+      cp.sealedDigest = "";
+      cp.sealedAt = "";
+      await persistState();
+      renderAll();
+      showToast(t("toast_cp_unsealed"));
+    });
+  }
   if (el.cpType) {
     el.cpType.addEventListener("change", () => {
       const cp = getActiveCheckpoint();
-      if (!cp) return;
+      if (!cp || cp.sealedDigest) return;
       cp.type = CHECKPOINT_TYPES.includes(el.cpType.value) ? el.cpType.value : "incoming";
       state.phase = checkpointPhaseCompat(cp.type);
       persistState();
@@ -2003,27 +2065,27 @@
   if (el.cpDate) {
     el.cpDate.addEventListener("input", () => {
       const cp = getActiveCheckpoint();
-      if (!cp) return;
+      if (!cp || cp.sealedDigest) return;
       cp.date = el.cpDate.value;
-      persistState();
+      schedulePersist();
       renderCheckpoints();
     });
   }
   if (el.cpLocation) {
     el.cpLocation.addEventListener("input", () => {
       const cp = getActiveCheckpoint();
-      if (!cp) return;
+      if (!cp || cp.sealedDigest) return;
       cp.location = el.cpLocation.value.slice(0, 100);
-      persistState();
+      schedulePersist();
       renderCheckpoints();
     });
   }
   if (el.cpCustody) {
     el.cpCustody.addEventListener("input", () => {
       const cp = getActiveCheckpoint();
-      if (!cp) return;
+      if (!cp || cp.sealedDigest) return;
       cp.custody = el.cpCustody.value.slice(0, 100);
-      persistState();
+      schedulePersist();
       renderCheckpoints();
     });
   }
